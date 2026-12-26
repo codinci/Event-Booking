@@ -1,0 +1,66 @@
+name: demo deploy
+
+# Only ever started by hand, and does nothing until someone sets it up: see
+# docs/demo.md. It needs the repository variables DEMO_DEPLOY_ENABLED=true and
+# FLY_APP, and the secret FLY_API_TOKEN in an environment called "demo".
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+      image:
+        description: For a rollback, the image to go back to (registry.fly.io/app:tag)
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-deploy
+  cancel-in-progress: false
+
+jobs:
+  demo:
+    if: vars.DEMO_DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: demo
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      FLY_APP: ${{ vars.FLY_APP }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+
+      - name: Remember what is running now
+        id: before
+        run: |
+          image="$(flyctl image show --app "$FLY_APP" --json | jq -r 'if type == "array" then .[0] else . end | select(.Repository) | "\(.Registry)/\(.Repository):\(.Tag)"' || true)"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "Running now: ${image:-nothing}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy
+        if: inputs.action == 'deploy'
+        run: flyctl deploy --app "$FLY_APP" --ha=false --env "APP_URL=https://$FLY_APP.fly.dev"
+
+      - name: Roll back
+        if: inputs.action == 'rollback'
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          [[ "$IMAGE" == registry.fly.io/"$FLY_APP":* ]] || { echo 'Give an image of this app.'; exit 1; }
+          flyctl deploy --app "$FLY_APP" --ha=false --image "$IMAGE" --env "APP_URL=https://$FLY_APP.fly.dev"
+
+      - name: Check it from the outside
+        id: smoke
+        run: scripts/demo-smoke.sh "https://$FLY_APP.fly.dev"
+
+      - name: Go back if the check failed
+        if: failure() && steps.smoke.outcome == 'failure' && steps.before.outputs.image != ''
+        env:
+          IMAGE: ${{ steps.before.outputs.image }}
+        run: flyctl deploy --app "$FLY_APP" --ha=false --image "$IMAGE" --env "APP_URL=https://$FLY_APP.fly.dev"
