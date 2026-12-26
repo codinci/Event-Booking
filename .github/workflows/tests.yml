@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+env:
+  COMPOSER_CACHE_DIR: /tmp/composer-cache
+
+# These steps run the checks from `composer setup` and `composer ci:check`, but
+# overlap them and build the frontend only once. When adding a check to either
+# script, add it here too. A failed background step fails the job at its `wait`.
 jobs:
   ci:
     runs-on: ubuntu-latest
@@ -20,6 +26,8 @@ jobs:
           persist-credentials: false
 
       - name: Setup PHP
+        id: php
+        background: true
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.4'
@@ -27,12 +35,78 @@ jobs:
           coverage: none
 
       - name: Setup Node
+        id: node
+        background: true
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
 
-      - name: Setup Application
-        run: composer setup
+      - name: Restore Composer downloads
+        id: composer-cache
+        background: true
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.COMPOSER_CACHE_DIR }}
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
 
-      - name: Run CI Checks
-        run: composer ci:check
+      - name: Restore npm downloads
+        id: npm-cache
+        background: true
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+
+      - name: Wait for PHP
+        wait: [php, composer-cache]
+
+      - name: Install PHP dependencies and migrate
+        id: backend
+        background: true
+        run: |
+          composer install --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          php artisan migrate --force
+
+      - name: Wait for Node
+        wait: [node, npm-cache]
+
+      - name: Install Node dependencies
+        id: frontend
+        background: true
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Wait for backend setup
+        wait: backend
+
+      - name: Pint
+        id: pint
+        background: true
+        run: composer lint:check
+
+      - name: PHPStan
+        id: phpstan
+        background: true
+        run: composer types:check
+
+      - name: Wait for Node dependencies
+        wait: frontend
+
+      # Generates the Wayfinder helpers that the typecheck imports and the Vite
+      # manifest that the Laravel tests render, so both must start after it.
+      - name: Build frontend
+        run: npm run build
+
+      - name: Typecheck frontend
+        id: typecheck
+        background: true
+        run: npm run types:check
+
+      - name: Laravel tests
+        run: php artisan test
+
+      - name: Wait for remaining checks
+        wait-all:
