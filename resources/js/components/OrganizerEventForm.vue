@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
+import { fromLocalInput, toLocalInput } from '@/lib/dates';
 import { index } from '@/routes/organizer/events';
 import type { Option } from '@/types/events';
 
@@ -59,18 +60,12 @@ const form = useForm({
     venue: props.event?.venue ?? '',
     location: props.event?.location ?? '',
     image_url: props.event?.image_url ?? '',
-    starts_at: props.event?.starts_at ?? '',
-    ends_at: props.event?.ends_at ?? '',
+    starts_at: props.event ? toLocalInput(new Date(props.event.starts_at)) : '',
+    ends_at: props.event ? toLocalInput(new Date(props.event.ends_at)) : '',
     ticket_types: (props.event?.ticket_types ?? [
         { name: 'General admission', price: '', quantity: '' },
     ]) as TicketType[],
 });
-
-const toLocalInput = (date: Date) => {
-    const pad = (n: number) => String(n).padStart(2, '0');
-
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
 
 // Suggest a 2-hour event once a start time is chosen, so organizers only adjust if needed.
 watch(
@@ -195,6 +190,8 @@ const submit = () => {
     stepError.value = null;
     form.transform(({ gallery, ...data }) => ({
         ...data,
+        starts_at: fromLocalInput(data.starts_at, props.event?.starts_at),
+        ends_at: fromLocalInput(data.ends_at, props.event?.ends_at),
         gallery_urls: gallery.split('\n').map((url) => url.trim()).filter(Boolean),
     })).submit(props.method, props.action, {
         preserveScroll: true,

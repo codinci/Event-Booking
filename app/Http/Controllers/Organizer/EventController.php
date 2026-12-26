@@ -148,8 +148,8 @@ class EventController extends Controller
                 'category' => $event->category?->value,
                 'venue_details' => $event->venue_details,
                 'gallery_urls' => $event->gallery_urls ?? [],
-                'starts_at' => $event->starts_at->format('Y-m-d\TH:i:s'),
-                'ends_at' => $event->ends_at->format('Y-m-d\TH:i:s'),
+                'starts_at' => $event->starts_at,
+                'ends_at' => $event->ends_at,
                 'status' => $event->status->value,
                 'paid_bookings_count' => $event->bookings()->paid()->count(),
                 'ticket_types' => $event->ticketTypes->map(fn (TicketType $type) => [

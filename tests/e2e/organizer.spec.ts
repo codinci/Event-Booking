@@ -102,3 +102,24 @@ test('publishes a draft, and everyone can find it', async ({ page }) => {
     await page.goto('/events?search=supper');
     await expect(page.getByRole('heading', { name: 'Swahili Supper Club' })).toBeVisible();
 });
+
+test('creates an event that starts at the time that was typed', async ({ page }) => {
+    await signIn(page, 'organizer');
+    await page.goto('/organizer/events/create');
+    await page.getByLabel('Event title').fill('Evening Talk');
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByLabel('Venue').fill('Library');
+    await page.getByLabel('Starts').fill('2030-05-04T18:00');
+    await expect(page.getByLabel('Ends')).toHaveValue('2030-05-04T20:00');
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByLabel('Ticket name').fill('Regular');
+    await page.getByLabel('Price (KES)').fill('500');
+    await page.getByLabel('Quantity').fill('10');
+    await page.getByRole('button', { name: /Create|Save/ }).last().click();
+
+    await expect(page).toHaveURL(/\/organizer\/events$/);
+    const event = page.getByRole('listitem').filter({ hasText: 'Evening Talk' });
+    await event.getByRole('link', { name: /^Edit/ }).click();
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page.getByLabel('Starts')).toHaveValue('2030-05-04T18:00');
+});
