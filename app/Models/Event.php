@@ -45,6 +45,11 @@ class Event extends Model
         'status',
     ];
 
+    public function acceptsBookings(): bool
+    {
+        return $this->status === EventStatus::Published && $this->starts_at->isFuture();
+    }
+
     /** @return BelongsTo<User, $this> */
     public function organizer(): BelongsTo
     {

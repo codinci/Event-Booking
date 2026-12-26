@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\EventStatus;
 use App\Enums\RefundReason;
 use App\Models\Booking;
 use App\Models\BookingItem;
@@ -25,10 +24,7 @@ class BookingController extends Controller
 
     public function create(Request $request, Event $event): Response|RedirectResponse
     {
-        abort_unless(
-            $event->status === EventStatus::Published,
-            404
-        );
+        abort_unless($event->acceptsBookings(), 404);
 
         $existing = $request->user()?->bookings()
             ->where('event_id', $event->id)
@@ -75,6 +71,8 @@ class BookingController extends Controller
 
     public function store(Request $request, Event $event): RedirectResponse
     {
+        abort_unless($event->acceptsBookings(), 404);
+
         $validated = $request->validate([
             'items' => ['required', 'array', 'min:1'],
             'items.*.ticket_type_id' => [

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\BookingStatus;
+use App\Enums\EventStatus;
 use App\Models\Event;
 use App\Models\TicketType;
 use App\Models\User;
@@ -13,6 +14,30 @@ use Tests\TestCase;
 class BookingControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_closed_events_reject_booking_forms_and_direct_submissions(): void
+    {
+        $this->freezeTime();
+        $this->actingAs(User::factory()->create());
+
+        foreach ([
+            ['status' => EventStatus::Draft],
+            ['status' => EventStatus::Cancelled],
+            ['status' => EventStatus::Completed],
+            ['starts_at' => now()],
+            ['starts_at' => now()->subDay()],
+        ] as $attributes) {
+            $event = Event::factory()->create($attributes);
+            $ticket = TicketType::factory()->for($event)->create(['available_quantity' => 1]);
+            $this->get(route('bookings.create', $event))->assertNotFound();
+            $this->post(route('bookings.store', $event), [
+                'items' => [['ticket_type_id' => $ticket->id, 'quantity' => 1]],
+            ])->assertNotFound();
+            $this->assertSame(1, $ticket->refresh()->available_quantity);
+        }
+
+        $this->assertDatabaseCount('bookings', 0);
+    }
 
     public function test_guest_cannot_create_a_booking(): void
     {

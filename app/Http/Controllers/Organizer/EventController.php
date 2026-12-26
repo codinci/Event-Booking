@@ -155,6 +155,7 @@ class EventController extends Controller
                     'available_quantity' => $ticketType->available_quantity,
                 ])->values(),
             ],
+            'acceptsBookings' => $event->acceptsBookings(),
             'existingBooking' => $existingBooking ? [
                 'id' => $existingBooking->id,
                 'reference' => $existingBooking->reference,

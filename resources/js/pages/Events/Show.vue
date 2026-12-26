@@ -23,6 +23,7 @@ interface Event {
 
 const props = defineProps<{
     event: Event;
+    acceptsBookings: boolean;
     existingBooking: {
         id: number;
         reference: string;
@@ -221,7 +222,7 @@ const formatPrice = (price: string | number) => {
                         </div>
 
                         <Link
-                            v-else-if="hasTickets"
+                            v-else-if="acceptsBookings && hasTickets"
                             :href="`/events/${event.id}/book`"
                             class="mt-6 block w-full rounded-lg bg-brand px-4 py-3 text-center font-semibold text-white transition hover:bg-brand-hover"
                         >
@@ -232,7 +233,7 @@ const formatPrice = (price: string | number) => {
                             v-else
                             class="mt-6 rounded-lg bg-muted px-4 py-3 text-center font-semibold text-muted-foreground"
                         >
-                            Sold out
+                            {{ acceptsBookings ? 'Sold out' : 'Bookings closed' }}
                         </div>
                     </div>
                 </aside>
