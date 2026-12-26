@@ -66,12 +66,19 @@ class DemoController extends Controller
 
     private function start(Request $request): void
     {
-        $key = 'demo-start:'.hash('sha256', (string) $request->ip());
+        $key = 'demo-start:'.hash('sha256', $this->clientIp($request));
         $limiter = DemoWorkspace::limiter();
         abort_if($limiter->tooManyAttempts($key, config()->integer('demo.new_per_hour')), 429, 'Too many demos started. Try again later.');
         $limiter->hit($key, 3600);
 
         Cookie::queue(Cookie::make(UseDemoWorkspace::COOKIE, $this->workspace->create(), 24 * 60, httpOnly: true, sameSite: 'lax'));
+    }
+
+    private function clientIp(Request $request): string
+    {
+        $header = config('demo.client_ip_header');
+
+        return (is_string($header) && $header !== '' ? $request->header($header) : null) ?? (string) $request->ip();
     }
 
     private function signIn(Request $request, string $role): void

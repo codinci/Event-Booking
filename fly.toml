@@ -1,0 +1,39 @@
+# The public demo on Fly.io. Nothing here deploys by itself: see docs/demo.md.
+# Change "app" to a name you own, or pass --app.
+app = "gather-demo-change-me"
+primary_region = "jnb"
+
+[build]
+  dockerfile = "docker/demo/Dockerfile"
+
+[env]
+  # Set APP_URL to the address you get, for example https://your-app.fly.dev
+  APP_URL = "https://gather-demo-change-me.fly.dev"
+  SESSION_SECURE_COOKIE = "true"
+  # Only Fly's proxy can reach the machine, and it sets this header itself.
+  TRUSTED_PROXIES = "*"
+  DEMO_CLIENT_IP_HEADER = "Fly-Client-IP"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 40
+    hard_limit = 80
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/ready"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "40s"
+
+# Keep exactly one machine (fly scale count 1): every visitor's copy is a file on it.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

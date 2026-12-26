@@ -17,4 +17,8 @@ return [
 
     // New copies per IP address and hour.
     'new_per_hour' => max(1, (int) env('DEMO_NEW_PER_HOUR', 20)),
+
+    // Where a hosting proxy puts the visitor's real address. Leave empty unless the
+    // proxy always sets it, or visitors could choose their own.
+    'client_ip_header' => env('DEMO_CLIENT_IP_HEADER'),
 ];
