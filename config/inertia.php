@@ -67,4 +67,21 @@ return [
 
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | DevTools
+    |--------------------------------------------------------------------------
+    |
+    | Inertia records every local request to disk for its Chrome extension,
+    | which adds noticeable time to each page. Recording is therefore opt-in.
+    | The package's other defaults are kept, including the list of keys it
+    | redacts, because a partial array here would replace them all.
+    |
+    */
+
+    'devtools' => [
+        ...(require base_path('vendor/inertiajs/inertia-laravel/config/inertia.php'))['devtools'],
+        'enabled' => env('INERTIA_DEVTOOLS_ENABLED', false),
+    ],
+
 ];

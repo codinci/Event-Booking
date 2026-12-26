@@ -135,5 +135,9 @@ jobs:
           php artisan wayfinder:generate-isolated --with-form
           npm run types:check
 
+      - name: Frontend tests
+        if: matrix.checks == 'static'
+        run: npm run test
+
       - name: Wait for remaining checks
         wait-all:

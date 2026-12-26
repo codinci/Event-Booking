@@ -3,6 +3,7 @@ import { onBeforeUnmount, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import TopBar from '@/components/TopBar.vue';
 import { eventCardImage } from '@/lib/eventImage';
+import { createLiveSearch } from '@/lib/liveSearch';
 import { index as eventsIndex } from '@/routes/events';
 
 interface TicketType {
@@ -37,43 +38,36 @@ const props = defineProps<{
 }>();
 
 const search = ref(props.filters.search);
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-// Leaving "page" out of the URL sends every new search back to the first page.
-const applySearch = () => {
-    clearTimeout(searchTimer);
-    const query = search.value.trim();
+const liveSearch = createLiveSearch({
+    current: () => props.filters.search,
+    send: (term, finish) => {
+        let cancel: (() => void) | undefined;
 
-    if (query === props.filters.search) {
-        // Drop any slower request for a term that has since been typed over.
-        router.cancelAll();
+        // Leaving "page" out of the URL sends every new search to page one.
+        router.get(
+            eventsIndex.url({ query: term ? { search: term } : {} }),
+            {},
+            {
+                only: ['events', 'filters'],
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onCancelToken: (token) => (cancel = token.cancel),
+                onFinish: finish,
+            },
+        );
 
-        return;
-    }
-
-    router.get(
-        eventsIndex.url({ query: query ? { search: query } : {} }),
-        {},
-        {
-            only: ['events', 'filters'],
-            preserveState: true,
-            preserveScroll: true,
-            replace: true,
-        },
-    );
-};
-
-const queueSearch = () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(applySearch, 300);
-};
+        return () => cancel?.();
+    },
+});
 
 const clearSearch = () => {
     search.value = '';
-    applySearch();
+    liveSearch.searchNow('');
 };
 
-onBeforeUnmount(() => clearTimeout(searchTimer));
+onBeforeUnmount(liveSearch.stop);
 
 const hasTickets = (event: Event) =>
     event.ticket_types.some((ticket) => ticket.available_quantity > 0);
@@ -127,7 +121,7 @@ const FIRST_ROW = 3;
             <form
                 role="search"
                 class="mb-8"
-                @submit.prevent="applySearch"
+                @submit.prevent="liveSearch.searchNow(search)"
             >
                 <label for="event-search" class="sr-only">
                     Search events by title, venue or location
@@ -139,7 +133,7 @@ const FIRST_ROW = 3;
                     name="search"
                     maxlength="100"
                     placeholder="Search by event, venue or location..."
-                    @input="queueSearch"
+                    @input="liveSearch.search(search)"
                     class="w-full rounded-lg border border-line bg-card px-4 py-3 text-foreground outline-none placeholder:text-muted-foreground focus:border-brand focus:ring-2 focus:ring-brand/30"
                 />
             </form>
