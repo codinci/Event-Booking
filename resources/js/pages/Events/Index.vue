@@ -2,6 +2,7 @@
 import { onBeforeUnmount, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import TopBar from '@/components/TopBar.vue';
+import { eventCardImage } from '@/lib/eventImage';
 import { index as eventsIndex } from '@/routes/events';
 
 interface TicketType {
@@ -83,19 +84,22 @@ const lowestPrice = (event: Event) => {
     return prices.length ? Math.min(...prices) : null;
 };
 
-const formatDate = (date: string) => {
-    return new Intl.DateTimeFormat('en-KE', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-    }).format(new Date(date));
-};
+// Creating an Intl formatter is slow, so every card shares these two.
+const dateFormatter = new Intl.DateTimeFormat('en-KE', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+});
+const priceFormatter = new Intl.NumberFormat('en-KE', {
+    style: 'currency',
+    currency: 'KES',
+});
 
-const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('en-KE', {
-        style: 'currency',
-        currency: 'KES',
-    }).format(price);
-};
+const formatDate = (date: string) => dateFormatter.format(new Date(date));
+
+const formatPrice = (price: number) => priceFormatter.format(price);
+
+// The first row on the widest layout; later cards load as they are scrolled to.
+const FIRST_ROW = 3;
 </script>
 
 <template>
@@ -151,7 +155,7 @@ const formatPrice = (price: number) => {
                 class="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
             >
                 <article
-                    v-for="event in events.data"
+                    v-for="(event, index) in events.data"
                     :key="event.id"
                     class="overflow-hidden rounded-xl border border-line bg-card shadow-sm"
                 >
@@ -160,9 +164,16 @@ const formatPrice = (price: number) => {
                     <div class="p-6">
                         <!-- Event Image -->
                         <div class="mb-5 overflow-hidden rounded-lg">
+                            <!-- Loading hints come before the source so that
+                                 they apply when the browser picks a file. -->
                             <img
                                 v-if="event.image_url"
-                                :src="event.image_url"
+                                :loading="index < FIRST_ROW ? 'eager' : 'lazy'"
+                                :fetchpriority="index === 0 ? 'high' : 'auto'"
+                                decoding="async"
+                                width="640"
+                                height="384"
+                                v-bind="eventCardImage(event.image_url)"
                                 :alt="event.title"
                                 class="h-48 w-full object-cover transition duration-300 hover:scale-105"
                             />

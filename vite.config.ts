@@ -29,6 +29,8 @@ export default defineConfig({
         }),
         wayfinder({
             formVariants: true,
+            // Never waits for a database host, which may only exist in Docker.
+            command: 'php artisan wayfinder:generate-isolated',
         }),
     ]),
     server: {
