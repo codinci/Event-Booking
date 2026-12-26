@@ -288,7 +288,7 @@ return Chisel::script(__DIR__)
 
         chiselRun(['composer', 'lint'], 'Composer Lint');
         // Use the same PHP executable as Artisan when Windows has multiple installations on PATH.
-        chiselRun([PHP_BINARY, 'artisan', 'wayfinder:generate', '--with-form', '--no-interaction'], 'Generate Wayfinder Resources');
+        chiselRun([PHP_BINARY, 'artisan', 'wayfinder:generate-isolated', '--with-form', '--no-interaction'], 'Generate Wayfinder Resources');
 
         if (! chiselSkipsNode()) {
             $c->npm()->run('check:fix');

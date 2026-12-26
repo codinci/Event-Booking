@@ -132,7 +132,7 @@ jobs:
       - name: Generate Wayfinder helpers and typecheck frontend
         if: matrix.checks == 'static'
         run: |
-          php artisan wayfinder:generate --with-form
+          php artisan wayfinder:generate-isolated --with-form
           npm run types:check
 
       - name: Wait for remaining checks

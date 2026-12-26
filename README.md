@@ -323,12 +323,18 @@ php artisan make:controller EventController --resource
 # Create a new model with migration
 php artisan make:model Event --migration
 
-# Generate Wayfinder route helpers
-php artisan wayfinder:generate --with-form
+# Generate Wayfinder route helpers (Vite also does this automatically)
+php artisan wayfinder:generate-isolated --with-form
 
 # Access Laravel Tinker (interactive shell)
 php artisan tinker
 ```
+
+#### Wayfinder helpers
+
+Wayfinder reads the database schema to type route parameters. `wayfinder:generate-isolated` builds that schema by running the migrations on an in-memory SQLite database, then calls `wayfinder:generate`. Vite and CI both use it, so `npm run dev` and `npm run build` work on the host even when `DB_HOST=mysql` only exists inside Docker. It ignores `DB_CONNECTION`, `DB_URL` and any cached database config, and never writes to your database, `.env` or config cache.
+
+It needs PHP's `pdo_sqlite` extension. Without it, the command falls back to the configured database, which can be slow if that host is unreachable. Migrations must stay runnable on SQLite, as the test suite already requires.
 
 ### Frontend Development
 
