@@ -1,8 +1,25 @@
 # Gather
 
+[![CI](https://github.com/codinci/Event-Booking/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/codinci/Event-Booking/actions/workflows/tests.yml)
+[![Laravel 13](https://img.shields.io/badge/Laravel-13-FF2D20)](composer.json)
+[![Vue 3](https://img.shields.io/badge/Vue-3-42B883)](package.json)
+[![PHP 8.4.1 or newer](https://img.shields.io/badge/PHP-8.4.1%2B-777BB4)](composer.json)
+[![MIT license](https://img.shields.io/badge/License-MIT-blue)](#license)
+
 Gather is an event booking platform for Kenya. People find an event, hold tickets while they pay, and get a QR code for each person. Organizers publish events, scan tickets at the door and withdraw what they earned. Admins approve organizers and refunds.
 
-It is a portfolio project, built with Laravel, Inertia, Vue and TypeScript. **All payments are simulated or use a sandbox.** No live payment provider is connected, and there is no public demo yet.
+**Organizers earn 80% of each confirmed sale and Gather keeps 20%.** On a KES 7,000 booking, the organizer earns KES 5,600 and the platform earns KES 1,400. The organizer can withdraw their share after the event ends.
+
+Gather is a portfolio project built with Laravel, Inertia, Vue and TypeScript. All payments are simulated or use a sandbox. The demo runs locally.
+
+<details>
+<summary>Watch the 25-second walkthrough</summary>
+
+Follow a two-ticket booking for Nairobi Tech Summit from checkout to the organizer’s wallet and the admin commission report.
+
+![An attendee books two tickets and pays in the sandbox. The organizer checks earnings and an admin reviews commission.](docs/screenshots/walkthrough.gif)
+
+</details>
 
 ![Gather home page](docs/screenshots/home.png)
 
@@ -44,7 +61,7 @@ Open <https://localhost:8443>, accept the self-made certificate and choose a rol
 - Browse without an account. Filter by category, place, price and date, and share the result as a link.
 - Hold tickets for five minutes while paying. Unpaid holds go back on sale by themselves.
 - Get one QR ticket per person as a PDF, and a receipt.
-- Cancel up to 24 hours before the event and get 80% back, once an admin approves it.
+- Cancel up to 24 hours before the event to request an 80% refund. An admin reviews the request before Gather sends the payout.
 
 **Organizers**
 - Create events with several ticket types, a gallery and directions. Have a public profile.
@@ -60,9 +77,9 @@ Open <https://localhost:8443>, accept the self-made certificate and choose a rol
 ```mermaid
 flowchart LR
     B[Browser: Vue + Inertia] --> L[Laravel monolith]
-    L --> DB[(MySQL)]
-    L --> R[(Redis: cache, sessions, queue)]
-    S[Scheduler: every 30–60 s] --> L
+    L --> DB[(MySQL: application data and sessions)]
+    L --> R[(Redis: cache and queue)]
+    S[Laravel scheduler] --> L
     W[Queue worker] --> R
     L -. sandbox only .-> M[M-PESA Daraja sandbox]
 ```
@@ -73,18 +90,34 @@ One application, with the money rules in plain classes under `app/Payments`, `ap
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Held: tickets reserved
-    Held --> Confirmed: paid in time
-    Held --> Released: hold expired
-    Released --> FullRefund: payment arrived late
-    Confirmed --> CheckedIn: ticket scanned
-    Confirmed --> RefundRequested: customer or event cancelled
-    RefundRequested --> Refunded: admin approved, 80% returned
-    RefundRequested --> Declined: admin declined
-    CheckedIn --> [*]
-    Refunded --> [*]
-    FullRefund --> [*]
+    [*] --> Pending: tickets held for five minutes
+    Pending --> Confirmed: paid in time
+    Pending --> Cancelled: hold expired and tickets released
+    Confirmed --> Cancelled: customer or organizer cancels
+    Cancelled --> [*]
 ```
+
+**Check-in happens per ticket.** A confirmed booking for two people produces two QR codes. Scanning the first marks only that ticket as used. The booking stays confirmed, the second person can still enter, and a repeat scan of the first code is refused.
+
+### Refunds
+
+For a cancelled sale, Gather requests a refund of the organizer’s 80% share and keeps its 20% fee. If payment arrives after a hold expires, Gather requests a full refund instead. M-PESA payouts round down to whole shillings.
+
+```mermaid
+flowchart LR
+    Request[Refund requested] -->|Admin approves| Approved
+    Request -->|Admin declines| Rejected
+    Approved -->|Scheduler submits payout| Sending
+    Sending -->|Immediate success| Completed
+    Sending -->|Provider accepts request| Sent
+    Sent -->|Provider confirms payment| Completed
+    Sent -->|Provider reports failure| Failed
+    Sent -->|Result times out| Review
+    Sending -->|Provider refuses| Failed
+    Sending -->|Outcome unknown| Review
+```
+
+Approval authorizes a payout. Only a successful result marks it complete. If the outcome is unclear, an admin checks the provider’s records before anyone retries.
 
 ### Where the money goes
 
@@ -125,15 +158,39 @@ See [testing](docs/testing.md) for how to run each one.
 
 ## Development
 
-You need PHP 8.4.1+ with SQLite, Composer, Node.js 22.18+ and npm.
+For Docker Compose, follow the [quick start](QUICKSTART.md). For a local installation without Docker, use PHP 8.4.1+ with SQLite, Composer, Node.js 22.18+ and npm.
+
+### Fresh checkout
+
+Run `composer setup` once. It installs dependencies, creates `.env`, generates an application key, runs migrations and builds the frontend. If you have no Redis server, set `CACHE_STORE=file` and `QUEUE_CONNECTION=sync` in `.env` before starting the app.
+
+### Upgrade an existing installation
+
+Back up the database and keep your existing `.env` and `APP_KEY`. **Do not run `composer setup` during an upgrade.** It generates a new key, which can make existing ticket tokens unreadable.
+
+After pulling the latest code, stop the development processes and run these commands from the project root with your existing database available.
 
 ```bash
-composer setup   # only for a fresh checkout: it creates .env and a new key, and migrates
-composer dev     # server, queue worker and Vite
-composer ci:check
+composer install
+npm ci
+php artisan migrate:status
+php artisan migrate
+php artisan tickets:issue
+php artisan migrate:status
+npm run build
 ```
 
-`.env.example` uses Redis for the cache and queue. Without Docker, set `CACHE_STORE=file` and `QUEUE_CONNECTION=sync`. The [quick start](QUICKSTART.md) covers Docker Compose, test accounts and common problems.
+Check the pending migrations before applying them and confirm they all show `Ran` afterward. The first upgrade with QR tickets needs `tickets:issue` to backfill eligible paid bookings that have no tickets. It is safe to repeat. The scheduler also runs it every five minutes.
+
+For an existing Docker Compose installation, run Composer and Artisan commands inside the app container with `docker compose exec app`. The Vite service installs frontend dependencies on startup. Restart the long-running services after migrating with `docker compose restart queue scheduler vite`.
+
+### Run locally
+
+Start `composer dev` in one terminal for the server, queue listener and Vite. In a second terminal, run `php artisan schedule:work` to release expired holds, reconcile payments, process payouts and issue missing tickets. Docker Compose runs the scheduler as a separate service.
+
+Run `composer ci:check` for the local checks. See the [operations guide](docs/operations.md) for deployment and rollback instructions.
+
+### Project structure
 
 | Folder | What is in it |
 |---|---|
