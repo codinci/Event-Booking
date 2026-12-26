@@ -206,6 +206,18 @@ php artisan serve
 npm run dev
 ```
 
+`php artisan serve` turns on OPcache and keeps compiled PHP in `storage/framework/cache/opcache`, so only the first start (and code that changed since) has to read and compile the PHP source files. Edits still appear within a couple of seconds, and the folder can be deleted at any time. If Xdebug is installed and you are not debugging, set `XDEBUG_MODE=off` before starting the server for faster pages (`$env:XDEBUG_MODE = 'off'` in PowerShell).
+
+To run PHP's server without Artisan, for example behind your own Nginx, pass the same options with absolute paths. Create the cache folder first, because PHP will not start without it:
+
+```bash
+mkdir -p storage/framework/cache/opcache
+cd public
+php -d opcache.enable_cli=1 -d opcache.file_cache="/path/to/event-booking/storage/framework/cache/opcache" -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
+```
+
+The Docker setup already runs OPcache in PHP-FPM and needs none of this. Avoid `php artisan config:cache` in a checkout shared between the host and Docker: it stores absolute paths and database settings that only suit one of them.
+
 ### 4. Configure Environment Variables
 
 Edit `.env` with your settings:
@@ -262,6 +274,9 @@ php artisan test --coverage
 ```bash
 # Type checking
 npm run types:check
+
+# Unit tests
+npm run test
 
 # Build check
 npm run check
