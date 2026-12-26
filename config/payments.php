@@ -21,7 +21,9 @@ return [
     'refund_result_minutes' => max(1, (int) env('REFUND_RESULT_MINUTES', 15)),
     // Customers can cancel a paid booking up to this many hours before the event.
     'cancellation_cutoff_hours' => max(0, (int) env('BOOKING_CANCELLATION_CUTOFF_HOURS', 24)),
-    // Organizer withdrawals. Local and testing environments only.
+    // Organizers can check tickets in from this many hours before the start until the event ends.
+    'check_in_opens_hours' => max(0, (int) env('CHECK_IN_OPENS_HOURS', 24)),
+    // Organizer withdrawals. Only for local, testing and demo installations.
     'payouts' => [
         // "fake" contacts nobody. "daraja" uses the Daraja sandbox, never the live API.
         'gateway' => env('PAYOUTS_GATEWAY', 'fake'),

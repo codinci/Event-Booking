@@ -7,6 +7,7 @@ use App\Enums\RefundStatus;
 use App\Models\Booking;
 use App\Models\Refund;
 use App\Models\User;
+use App\Tickets\TicketIssuer;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,10 @@ use Throwable;
  */
 class RefundPayouts
 {
-    public function __construct(private readonly RefundManager $gateways) {}
+    public function __construct(
+        private readonly RefundManager $gateways,
+        private readonly TicketIssuer $tickets,
+    ) {}
 
     public function approve(Refund $refund, User $admin): bool
     {
@@ -204,6 +208,8 @@ class RefundPayouts
 
             $refund->paymentAttempt()->update(['refund_status' => 'refunded']);
             Booking::whereKey($refund->booking_id)->update(['payment_status' => PaymentStatus::Refunded]);
+            // Cancelling already did this. A refunded ticket must never work, however it got here.
+            $this->tickets->invalidate($refund->booking_id);
 
             return true;
         });

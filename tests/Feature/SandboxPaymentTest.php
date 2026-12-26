@@ -221,7 +221,8 @@ class SandboxPaymentTest extends TestCase
         $message = $messages[0];
         $this->assertSame($booking->user->email, $message->getTo()[0]->getAddress());
         $this->assertStringNotContainsString('/receipt', $message->getTextBody());
-        $this->assertCount(1, $message->getAttachments());
+        $this->assertCount(2, $message->getAttachments());
+        $this->assertSame("tickets-{$booking->reference}.pdf", $message->getAttachments()[1]->getFilename());
         $attachment = $message->getAttachments()[0];
         $this->assertSame('RCT-'.$booking->reference.'.pdf', $attachment->getFilename());
         $this->assertSame('application/pdf', $attachment->getMediaType().'/'.$attachment->getMediaSubtype());

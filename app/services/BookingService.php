@@ -157,11 +157,15 @@ class BookingService
     private function generateReference(): string
     {
         do {
-            $reference = 'BK-'.strtoupper(
-                fake()->bothify('####??####')
-            );
+            // Faker isn't installed in production, so this can't use it.
+            $reference = sprintf('BK-%04d%s%04d', random_int(0, 9999), $this->letters(), random_int(0, 9999));
         } while (Booking::where('reference', $reference)->exists());
 
         return $reference;
+    }
+
+    private function letters(): string
+    {
+        return chr(random_int(65, 90)).chr(random_int(65, 90));
     }
 }
