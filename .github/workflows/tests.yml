@@ -10,27 +10,29 @@ permissions:
   contents: read
 
 env:
-  COMPOSER_CACHE_DIR: /tmp/composer-cache
+  PHP_VERSION: '8.4'
+  NODE_VERSION: '22'
 
-# These steps run the checks from `composer setup` and `composer ci:check`, but
-# overlap them and build the frontend only once. When adding a check to either
+# Together the two legs run everything in `composer setup` and `composer
+# ci:check`, but build the frontend only once. When adding a check to either
 # script, add it here too. A failed background step fails the job at its `wait`.
 jobs:
   ci:
+    name: ci (${{ matrix.checks }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        checks: [app, static]
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
+      # Neither setup action reads the repository, so both can overlap checkout.
       - name: Setup PHP
         id: php
         background: true
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
-          php-version: '8.4'
+          php-version: ${{ env.PHP_VERSION }}
           tools: composer:v2
           coverage: none
 
@@ -39,74 +41,99 @@ jobs:
         background: true
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
 
-      - name: Restore Composer downloads
-        id: composer-cache
-        background: true
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: ${{ env.COMPOSER_CACHE_DIR }}
-          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
+          persist-credentials: false
 
-      - name: Restore npm downloads
-        id: npm-cache
+      # Installed dependencies are only reused on an exact match, so there are
+      # deliberately no restore-keys.
+      - name: Restore vendor
+        id: vendor
         background: true
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-          restore-keys: npm-${{ runner.os }}-
+          path: vendor
+          key: vendor-${{ runner.os }}-${{ runner.arch }}-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.json', 'composer.lock') }}
 
-      - name: Wait for PHP
-        wait: [php, composer-cache]
+      - name: Restore node_modules
+        id: node-modules
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
 
-      - name: Install PHP dependencies and migrate
+      - name: Wait for PHP and vendor
+        wait: [php, vendor]
+
+      # Always runs: it checks vendor against the lockfile and rebuilds the
+      # autoloader, which also maps this repository's own classes.
+      - name: Install PHP dependencies
         id: backend
         background: true
         run: |
           composer install --no-progress
           cp .env.example .env
           php artisan key:generate
-          php artisan migrate --force
 
-      - name: Wait for Node
-        wait: [node, npm-cache]
+      - name: Wait for Node and node_modules
+        wait: [node, node-modules]
 
       - name: Install Node dependencies
-        id: frontend
-        background: true
-        run: npm ci --prefer-offline --no-audit --no-fund
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
 
-      - name: Wait for backend setup
+      - name: Wait for PHP dependencies
         wait: backend
 
-      - name: Pint
-        id: pint
-        background: true
-        run: composer lint:check
+      # Saved before any check runs so that checks cannot alter the cached files.
+      - name: Save vendor
+        if: matrix.checks == 'app' && steps.vendor.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: vendor
+          key: ${{ steps.vendor.outputs.cache-primary-key }}
+
+      - name: Save node_modules
+        if: matrix.checks == 'app' && steps.node-modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: ${{ steps.node-modules.outputs.cache-primary-key }}
+
+      - name: Run migrations
+        if: matrix.checks == 'app'
+        run: php artisan migrate --force
+
+      # The Laravel tests render pages through the real Vite manifest.
+      - name: Build frontend
+        if: matrix.checks == 'app'
+        run: npm run build
+
+      - name: Laravel tests
+        if: matrix.checks == 'app'
+        run: php artisan test
 
       - name: PHPStan
-        id: phpstan
+        if: matrix.checks == 'static'
         background: true
         run: composer types:check
 
-      - name: Wait for Node dependencies
-        wait: frontend
-
-      # Generates the Wayfinder helpers that the typecheck imports and the Vite
-      # manifest that the Laravel tests render, so both must start after it.
-      - name: Build frontend
-        run: npm run build
-
-      - name: Typecheck frontend
-        id: typecheck
+      - name: Pint
+        if: matrix.checks == 'static'
         background: true
-        run: npm run types:check
+        run: composer lint:check
 
-      - name: Laravel tests
-        run: php artisan test
+      # Same command as the Vite plugin; the typecheck imports these helpers.
+      - name: Generate Wayfinder helpers and typecheck frontend
+        if: matrix.checks == 'static'
+        run: |
+          php artisan wayfinder:generate --with-form
+          npm run types:check
 
       - name: Wait for remaining checks
         wait-all:
