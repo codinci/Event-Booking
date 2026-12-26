@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { onBeforeUnmount, ref } from 'vue';
+import { Link, router } from '@inertiajs/vue3';
 import TopBar from '@/components/TopBar.vue';
-
+import { index as eventsIndex } from '@/routes/events';
 
 interface TicketType {
     id: number;
@@ -16,6 +16,7 @@ interface Event {
     title: string;
     description: string | null;
     venue: string | null;
+    location: string | null;
     image_url: string | null;
     starts_at: string;
     ends_at: string;
@@ -23,25 +24,55 @@ interface Event {
 }
 
 const props = defineProps<{
-    events: Event[];
+    events: {
+        data: Event[];
+        current_page: number;
+        last_page: number;
+        total: number;
+        prev_page_url: string | null;
+        next_page_url: string | null;
+    };
+    filters: { search: string };
 }>();
 
-const search = ref('');
+const search = ref(props.filters.search);
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-const filteredEvents = computed(() => {
-    const query = search.value.trim().toLowerCase();
+// Leaving "page" out of the URL sends every new search back to the first page.
+const applySearch = () => {
+    clearTimeout(searchTimer);
+    const query = search.value.trim();
 
-    if (!query) {
-        return props.events;
+    if (query === props.filters.search) {
+        // Drop any slower request for a term that has since been typed over.
+        router.cancelAll();
+
+        return;
     }
 
-    return props.events.filter((event) => {
-        return (
-            event.title.toLowerCase().includes(query) ||
-            event.venue?.toLowerCase().includes(query)
-        );
-    });
-});
+    router.get(
+        eventsIndex.url({ query: query ? { search: query } : {} }),
+        {},
+        {
+            only: ['events', 'filters'],
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        },
+    );
+};
+
+const queueSearch = () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applySearch, 300);
+};
+
+const clearSearch = () => {
+    search.value = '';
+    applySearch();
+};
+
+onBeforeUnmount(() => clearTimeout(searchTimer));
 
 const hasTickets = (event: Event) =>
     event.ticket_types.some((ticket) => ticket.available_quantity > 0);
@@ -89,21 +120,38 @@ const formatPrice = (price: number) => {
         </section>
 
         <main class="mx-auto max-w-6xl px-4 py-8">
-            <div class="mb-8">
+            <form
+                role="search"
+                class="mb-8"
+                @submit.prevent="applySearch"
+            >
+                <label for="event-search" class="sr-only">
+                    Search events by title, venue or location
+                </label>
                 <input
+                    id="event-search"
                     v-model="search"
                     type="search"
-                    placeholder="Search events or venues..."
+                    name="search"
+                    maxlength="100"
+                    placeholder="Search by event, venue or location..."
+                    @input="queueSearch"
                     class="w-full rounded-lg border border-line bg-card px-4 py-3 text-foreground outline-none placeholder:text-muted-foreground focus:border-brand focus:ring-2 focus:ring-brand/30"
                 />
-            </div>
+            </form>
+
+            <p role="status" class="sr-only">
+                {{ events.total }}
+                {{ events.total === 1 ? 'event' : 'events' }} found, page
+                {{ events.current_page }} of {{ events.last_page }}
+            </p>
 
             <div
-                v-if="filteredEvents.length"
+                v-if="events.data.length"
                 class="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
             >
                 <article
-                    v-for="event in filteredEvents"
+                    v-for="event in events.data"
                     :key="event.id"
                     class="overflow-hidden rounded-xl border border-line bg-card shadow-sm"
                 >
@@ -132,10 +180,14 @@ const formatPrice = (price: number) => {
                         </h2>
 
                         <p
-                            v-if="event.venue"
+                            v-if="event.venue || event.location"
                             class="mt-2 text-sm text-muted-foreground"
                         >
-                            {{ event.venue }}
+                            {{
+                                [event.venue, event.location]
+                                    .filter(Boolean)
+                                    .join(' · ')
+                            }}
                         </p>
 
                         <p class="mt-2 text-sm text-muted-foreground">
@@ -195,13 +247,58 @@ const formatPrice = (price: number) => {
                 class="rounded-xl border border-dashed border-line bg-card px-6 py-16 text-center"
             >
                 <h2 class="text-xl font-semibold text-foreground">
-                    No events found
+                    {{
+                        filters.search
+                            ? 'No events found'
+                            : 'No upcoming events'
+                    }}
                 </h2>
 
-                <p class="mt-2 text-muted-foreground">
-                    Try a different search term.
+                <template v-if="filters.search">
+                    <p class="mt-2 text-muted-foreground">
+                        Nothing matches “{{ filters.search }}”. Try a different
+                        search term.
+                    </p>
+
+                    <button
+                        type="button"
+                        class="mt-4 font-semibold text-brand hover:underline"
+                        @click="clearSearch"
+                    >
+                        Clear search
+                    </button>
+                </template>
+
+                <p v-else class="mt-2 text-muted-foreground">
+                    Check back soon for new events.
                 </p>
             </div>
+
+            <nav
+                v-if="events.last_page > 1"
+                aria-label="Event pages"
+                class="mt-8 flex items-center justify-center gap-4"
+            >
+                <Link
+                    v-if="events.prev_page_url"
+                    :href="events.prev_page_url"
+                    rel="prev"
+                    class="rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-hover"
+                >
+                    Previous
+                </Link>
+                <span class="text-sm text-muted-foreground">
+                    Page {{ events.current_page }} of {{ events.last_page }}
+                </span>
+                <Link
+                    v-if="events.next_page_url"
+                    :href="events.next_page_url"
+                    rel="next"
+                    class="rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-hover"
+                >
+                    Next
+                </Link>
+            </nav>
         </main>
     </div>
 </template>
