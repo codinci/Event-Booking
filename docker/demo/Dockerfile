@@ -21,7 +21,7 @@ RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sess
     && VITE_APP_NAME=Gather npm run build \
     && rm -rf node_modules tests bootstrap/cache/*.php storage
 
-FROM php
+FROM php AS runtime
 ENV APP_NAME=Gather APP_ENV=demo APP_DEBUG=false DEMO_MODE=true \
     LOG_CHANNEL=json LOG_LEVEL=warning SESSION_DRIVER=file CACHE_STORE=file QUEUE_CONNECTION=sync MAIL_MAILER=array \
     SERVER_NAME=:8080 XDG_DATA_HOME=/tmp/caddy XDG_CONFIG_HOME=/tmp/caddy
@@ -37,3 +37,13 @@ USER gather
 EXPOSE 8080 8443
 HEALTHCHECK --interval=15s --timeout=5s --start-period=40s CMD curl -fsS http://127.0.0.1:8081/ready || exit 1
 ENTRYPOINT ["gather-demo"]
+
+# For tests/load only.
+FROM runtime AS load
+USER root
+RUN install-php-extensions pdo_mysql
+USER gather
+
+# Last, so it is what gets built by default. It has no MySQL or Redis driver, so
+# even a wrong setting could not connect it to a real database.
+FROM runtime AS demo

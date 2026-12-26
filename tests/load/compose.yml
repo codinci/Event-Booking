@@ -1,0 +1,81 @@
+# A production-like Gather with its own MySQL and Redis, for load tests only.
+# The network is internal: no container on it can reach the internet, or be
+# reached from outside. Use tests/load/run.sh.
+name: gather-load
+
+x-network: &network
+  networks: [sealed]
+
+services:
+  app:
+    <<: *network
+    build:
+      context: ../..
+      dockerfile: docker/demo/Dockerfile
+      target: load
+    image: gather-load:local
+    environment:
+      APP_ENV: testing
+      DEMO_MODE: "false"
+      APP_KEY: base64:bG9hZC10ZXN0LWxvYWQtdGVzdC1sb2FkLXRlc3QtISE=
+      APP_URL: http://app:8080
+      BCRYPT_ROUNDS: "4"
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_DATABASE: gather_load_test
+      DB_USERNAME: root
+      DB_PASSWORD: load-test-only
+      REDIS_CLIENT: predis
+      REDIS_HOST: redis
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+      QUEUE_CONNECTION: redis
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs
+        php artisan migrate --force && php artisan db:seed --class=LoadTestSeeder --force && php artisan optimize
+        exec frankenphp run --config /etc/caddy/Caddyfile
+    healthcheck:
+      start_period: 90s
+    ulimits:
+      nofile: 65535
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  mysql:
+    <<: *network
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: load-test-only
+      MYSQL_DATABASE: gather_load_test
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      # Over TCP: the first start answers on the socket before it is ready.
+      test: [CMD, mysql, -h127.0.0.1, -uroot, -pload-test-only, -e, "select 1"]
+      interval: 3s
+      retries: 40
+
+  redis:
+    <<: *network
+    image: redis:7-alpine
+
+  k6:
+    <<: *network
+    image: grafana/k6:2.4.0
+    profiles: [run]
+    environment:
+      TARGET: http://app:8080
+      K6_NO_USAGE_REPORT: "true"
+    volumes:
+      - .:/scripts:ro
+      - ../../test-results/load:/results
+    ulimits:
+      nofile: 65535
+
+networks:
+  sealed:
+    internal: true
