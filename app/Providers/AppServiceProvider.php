@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Payments\PaymentManager;
+use App\Payments\PayoutManager;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(PaymentManager::class);
+        // Not shared: the gateway settings are read each time a payout is sent.
+        $this->app->bind(PayoutManager::class);
     }
 
     /**

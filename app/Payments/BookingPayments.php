@@ -70,7 +70,7 @@ class BookingPayments
                 throw ValidationException::withMessages(['gateway' => 'M-PESA requires a positive whole-shilling amount.']);
             }
 
-            $share = intdiv($amount * 80 + 50, 100);
+            $split = RevenueSplit::of($amount);
             $booking->update(['payment_status' => PaymentStatus::Processing]);
 
             return PaymentAttempt::create([
@@ -81,8 +81,9 @@ class BookingPayments
                 'status' => 'pending',
                 'currency' => 'KES',
                 'amount' => $amount,
-                'organizer_share' => $share,
-                'platform_share' => $amount - $share,
+                'organizer_share' => $split->organizer,
+                'platform_share' => $split->platform,
+                'event_ends_at' => $booking->event->ends_at,
                 'phone' => $phone,
                 'next_check_at' => now()->addSeconds(30),
                 'review_at' => now()->addMinutes(config('payments.review_minutes')),
@@ -162,6 +163,7 @@ class BookingPayments
                 $this->release->failAndRelease($booking);
                 $attempt->update([
                     'status' => 'late_success',
+                    'paid_at' => now(),
                     'next_check_at' => null,
                 ]);
                 $this->refunds->request($attempt, RefundReason::LatePayment);
@@ -172,6 +174,7 @@ class BookingPayments
             $booking->update(['status' => BookingStatus::Confirmed, 'payment_status' => PaymentStatus::Paid]);
             $attempt->update([
                 'status' => 'succeeded',
+                'paid_at' => now(),
                 'next_check_at' => null,
                 'sms_status' => $attempt->phone ? 'pending' : null,
                 'receipt_number' => 'RCT-'.$booking->reference,

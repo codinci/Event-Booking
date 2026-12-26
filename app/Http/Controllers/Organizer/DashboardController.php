@@ -3,18 +3,20 @@
 namespace App\Http\Controllers\Organizer;
 
 use App\Enums\EventStatus;
-use App\Enums\PaymentStatus;
+use App\Enums\RefundStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
-use App\Models\PaymentAttempt;
 use App\Models\Refund;
+use App\Payments\LedgerFilter;
+use App\Payments\OrganizerWallet;
+use App\Payments\RevenueLedger;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, RevenueLedger $ledger, OrganizerWallet $wallet): Response
     {
         $user = $request->user();
 
@@ -23,19 +25,17 @@ class DashboardController extends Controller
             ->where('status', EventStatus::Published)
             ->where('starts_at', '>', now())
             ->with('ticketTypes:id,event_id,name,price,quantity,available_quantity')
-            ->withCount(['bookings as paid_bookings_count' => fn ($q) => $q->where('payment_status', PaymentStatus::Paid)])
+            ->withCount(['bookings as paid_bookings_count' => fn ($q) => $q->paid()])
             ->orderBy('starts_at')
             ->limit(5)
             ->get();
 
-        $totalRevenue = PaymentAttempt::query()
-            ->whereHas('booking', fn ($q) => $q->whereHas('event', fn ($e) => $e->where('organizer_id', $user->id)))
-            ->where('status', 'succeeded')
-            ->sum('organizer_share');
+        $totals = $ledger->totals(new LedgerFilter($user->id), includeLate: false);
 
+        // Every refund that isn't settled yet, including failed ones that will be sent again.
         $pendingRefunds = Refund::query()
-            ->whereHas('paymentAttempt', fn ($q) => $q->whereHas('booking', fn ($bq) => $bq->whereHas('event', fn ($e) => $e->where('organizer_id', $user->id))))
-            ->whereIn('status', ['awaiting_approval', 'review'])
+            ->whereHas('paymentAttempt', fn ($q) => $q->where('organizer_id', $user->id))
+            ->whereIn('status', RefundStatus::unresolved())
             ->count();
 
         $recentBookings = Event::query()
@@ -78,7 +78,8 @@ class DashboardController extends Controller
 
         return Inertia::render('Organizer/Dashboard', [
             'upcomingEvents' => $events,
-            'totalRevenue' => $totalRevenue / 100,
+            'totalRevenue' => $totals['organizer'] / 100,
+            'availableBalance' => $wallet->balance($user->id)['available'] / 100,
             'pendingRefunds' => $pendingRefunds,
             'recentBookings' => $bookings,
         ]);

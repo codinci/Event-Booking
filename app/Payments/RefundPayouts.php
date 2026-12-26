@@ -71,6 +71,14 @@ class RefundPayouts
             return;
         }
 
+        // The refundable share of a very small ticket can be under one shilling, which
+        // M-PESA can't pay. The cents are reported as rounding.
+        if ($refund->amount === 0) {
+            $this->complete($refund, [RefundStatus::Sending], ['result_desc' => 'Less than KES 1, so there was nothing to send.']);
+
+            return;
+        }
+
         try {
             $conversationId = $this->gateways->driver($refund->paymentAttempt->gateway)->send($refund);
         } catch (ConnectionException) {

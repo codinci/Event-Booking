@@ -21,6 +21,26 @@ return [
     'refund_result_minutes' => max(1, (int) env('REFUND_RESULT_MINUTES', 15)),
     // Customers can cancel a paid booking up to this many hours before the event.
     'cancellation_cutoff_hours' => max(0, (int) env('BOOKING_CANCELLATION_CUTOFF_HOURS', 24)),
+    // Organizer withdrawals. Local and testing environments only.
+    'payouts' => [
+        // "fake" contacts nobody. "daraja" uses the Daraja sandbox, never the live API.
+        'gateway' => env('PAYOUTS_GATEWAY', 'fake'),
+        // What the fake gateway does: completed, rejected or uncertain.
+        'fake_outcome' => env('PAYOUTS_FAKE_OUTCOME', 'completed'),
+        // The only numbers the sandbox gateway may pay. Defaults to Safaricom's public test number.
+        'sandbox_recipients' => array_values(array_filter(array_map(
+            fn (string $phone) => ltrim(trim($phone), '+'),
+            explode(',', (string) env('PAYOUTS_SANDBOX_RECIPIENTS', '254708374149')),
+        ))),
+        // Limits for one withdrawal, in cents. M-PESA pays KES 10 to KES 250,000 at a time.
+        'minimum' => 10_00,
+        'maximum' => 250_000_00,
+        // A sent payout with no result callback after this long moves to review.
+        'result_minutes' => max(1, (int) env('PAYOUT_RESULT_MINUTES', 15)),
+        // How often to retry when Daraja could not be reached before anything was sent.
+        'max_attempts' => 5,
+        'otp_minutes' => 10,
+    ],
     'sms' => [
         'username' => env('AFRICASTALKING_USERNAME', 'sandbox'),
         'key' => env('AFRICASTALKING_API_KEY'),

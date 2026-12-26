@@ -11,7 +11,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $id
  * @property int $booking_id
  * @property string $status
+ * @property int $organizer_id
  * @property int $amount
+ * @property int $organizer_share
+ * @property int $platform_share
+ * @property CarbonImmutable|null $paid_at
+ * @property CarbonImmutable|null $event_ends_at
  * @property string|null $refund_status
  * @property string|null $receipt_number
  * @property CarbonImmutable|null $next_check_at
@@ -26,6 +31,8 @@ class PaymentAttempt extends Model
         return [
             'next_check_at' => 'immutable_datetime',
             'review_at' => 'immutable_datetime',
+            'paid_at' => 'immutable_datetime',
+            'event_ends_at' => 'immutable_datetime',
         ];
     }
 
