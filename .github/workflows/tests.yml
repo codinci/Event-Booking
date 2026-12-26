@@ -26,7 +26,12 @@ jobs:
         checks: [app, static]
 
     steps:
-      # Neither setup action reads the repository, so both can overlap checkout.
+      # Not at the same time as Setup PHP: that upgrades libraries git is using.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Setup PHP
         id: php
         background: true
@@ -43,11 +48,6 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
-
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
 
       # Installed dependencies are only reused on an exact match, so there are
       # deliberately no restore-keys.
