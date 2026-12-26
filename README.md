@@ -33,6 +33,12 @@ A modern, full-featured event booking and ticketing system built with Laravel, V
 - Admins review and approve/reject refund requests
 - Automated M-PESA B2C transfers for approved refunds
 
+### 🏦 Organizer Earnings (sandbox)
+- 80% of each sale goes to the event's creator and 20% to the platform
+- Wallet with pending and available balances, verified payout numbers and withdrawals
+- Revenue and commission reports with PDF and CSV downloads
+- See [organizer earnings and payouts](docs/organizer-payouts.md) for the rules and configuration
+
 ## Tech Stack
 
 ### Backend

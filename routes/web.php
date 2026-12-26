@@ -1,13 +1,18 @@
 <?php
 
+use App\Http\Controllers\Admin\CommissionController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\OrganizerRequestController;
+use App\Http\Controllers\Admin\PayoutController;
 use App\Http\Controllers\Admin\RefundController;
 use App\Http\Controllers\BookingCancellationController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\BookingPaymentController;
 use App\Http\Controllers\Organizer\DashboardController as OrganizerDashboardController;
 use App\Http\Controllers\Organizer\EventController;
+use App\Http\Controllers\Organizer\ReportController;
+use App\Http\Controllers\Organizer\WalletController;
+use App\Http\Controllers\PayoutCallbackController;
 use App\Http\Controllers\RefundCallbackController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
@@ -47,6 +52,16 @@ Route::post('/payments/daraja/b2c/{reference}/timeout', [RefundCallbackControlle
     ->whereUuid('reference')
     ->withoutMiddleware(PreventRequestForgery::class)
     ->name('payments.daraja.b2c.timeout');
+
+Route::post('/payments/daraja/payouts/{reference}/result', [PayoutCallbackController::class, 'result'])
+    ->whereUuid('reference')
+    ->withoutMiddleware(PreventRequestForgery::class)
+    ->name('payments.daraja.payouts.result');
+
+Route::post('/payments/daraja/payouts/{reference}/timeout', [PayoutCallbackController::class, 'timeout'])
+    ->whereUuid('reference')
+    ->withoutMiddleware(PreventRequestForgery::class)
+    ->name('payments.daraja.payouts.timeout');
 
 /*
 |--------------------------------------------------------------------------
@@ -92,6 +107,17 @@ Route::middleware(['auth', 'verified', 'organizer'])
 
         Route::resource('events', EventController::class)
             ->except(['index', 'show']);
+
+        Route::get('wallet', [WalletController::class, 'index'])->name('wallet.index');
+        Route::post('wallet/phone', [WalletController::class, 'sendCode'])->middleware('throttle:10,1')->name('wallet.phone.store');
+        Route::post('wallet/phone/verify', [WalletController::class, 'verifyCode'])->middleware('throttle:10,1')->name('wallet.phone.verify');
+        Route::post('wallet/withdrawals', [WalletController::class, 'withdraw'])->middleware('throttle:10,1')->name('wallet.withdrawals.store');
+        Route::post('wallet/withdrawals/{withdrawal}/cancel', [WalletController::class, 'cancel'])
+            ->whereNumber('withdrawal')->name('wallet.withdrawals.cancel');
+
+        Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('reports/statement.csv', [ReportController::class, 'csv'])->middleware('throttle:20,1')->name('reports.csv');
+        Route::get('reports/statement.pdf', [ReportController::class, 'pdf'])->middleware('throttle:20,1')->name('reports.pdf');
     });
 
 /*
@@ -114,6 +140,13 @@ Route::middleware(['auth', 'verified', 'admin'])
         Route::post('refunds/{refund}/approve', [RefundController::class, 'approve'])->name('refunds.approve');
         Route::post('refunds/{refund}/reject', [RefundController::class, 'reject'])->name('refunds.reject');
         Route::post('refunds/{refund}/resolve', [RefundController::class, 'resolve'])->name('refunds.resolve');
+
+        Route::get('payouts', [PayoutController::class, 'index'])->name('payouts.index');
+        Route::post('payouts/{withdrawal}/resolve', [PayoutController::class, 'resolve'])->name('payouts.resolve');
+
+        Route::get('commission', [CommissionController::class, 'index'])->name('commission.index');
+        Route::get('commission/report.csv', [CommissionController::class, 'csv'])->middleware('throttle:20,1')->name('commission.csv');
+        Route::get('commission/report.pdf', [CommissionController::class, 'pdf'])->middleware('throttle:20,1')->name('commission.pdf');
     });
 
 require __DIR__.'/settings.php';

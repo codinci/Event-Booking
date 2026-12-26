@@ -79,6 +79,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->organizer_requested_at !== null && $this->organizer_rejected_at === null;
     }
 
+    /** @return HasMany<Withdrawal, $this> */
+    public function withdrawals(): HasMany
+    {
+        return $this->hasMany(Withdrawal::class, 'organizer_id');
+    }
+
     /** @return HasMany<Booking, $this> */
     public function bookings(): HasMany
     {

@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Organizer;
 
 use App\Enums\EventStatus;
-use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreEventRequest;
 use App\Http\Requests\UpdateEventRequest;
 use App\Models\Event;
+use App\Models\PaymentAttempt;
 use App\Models\TicketType;
 use App\Payments\BookingCancellations;
 use Illuminate\Database\Eloquent\Builder;
@@ -84,7 +84,7 @@ class EventController extends Controller
             'events' => Event::query()
                 ->whereBelongsTo($request->user(), 'organizer')
                 ->select(['id', 'title', 'venue', 'status'])
-                ->withCount(['bookings as paid_bookings_count' => fn ($query) => $query->where('payment_status', PaymentStatus::Paid)])
+                ->withCount(['bookings as paid_bookings_count' => fn ($query) => $query->paid()])
                 ->latest('starts_at')
                 ->orderByDesc('id')
                 ->paginate(20),
@@ -181,7 +181,7 @@ class EventController extends Controller
                 'starts_at' => $event->starts_at->format('Y-m-d\TH:i:s'),
                 'ends_at' => $event->ends_at->format('Y-m-d\TH:i:s'),
                 'status' => $event->status->value,
-                'paid_bookings_count' => $event->bookings()->where('payment_status', PaymentStatus::Paid)->count(),
+                'paid_bookings_count' => $event->bookings()->paid()->count(),
                 'ticket_types' => $event->ticketTypes->map(fn (TicketType $type) => [
                     'id' => $type->id,
                     'name' => $type->name,
@@ -288,6 +288,11 @@ class EventController extends Controller
     public function destroy(Event $event): RedirectResponse
     {
         $this->authorize('delete', $event);
+
+        // Payment records have to outlive the event. Cancelling refunds the customers instead.
+        if (PaymentAttempt::whereRelation('booking', 'event_id', $event->id)->exists()) {
+            abort(422, 'This event has payments and cannot be deleted. Cancel it instead.');
+        }
 
         $event->delete();
 

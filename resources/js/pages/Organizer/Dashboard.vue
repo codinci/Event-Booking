@@ -1,6 +1,7 @@
 ﻿<script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { create as createEvent, index as eventsIndex } from '@/routes/organizer/events';
+import { index as wallet } from '@/routes/organizer/wallet';
 
 defineProps<{
     upcomingEvents: Array<{
@@ -15,6 +16,7 @@ defineProps<{
         }>;
     }>;
     totalRevenue: number;
+    availableBalance: number;
     pendingRefunds: number;
     recentBookings: Array<{
         id: number;
@@ -42,10 +44,16 @@ defineProps<{
             </div>
         </header>
 
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid gap-4 sm:grid-cols-3">
             <div class="rounded-xl border border-line bg-card p-5 shadow-sm">
-                <p class="text-sm text-muted-foreground">Total Revenue</p>
+                <p class="text-sm text-muted-foreground">Your earnings</p>
                 <p class="mt-1 text-2xl font-bold text-brand">KES {{ totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 }) }}</p>
+                <p class="mt-1 text-xs text-muted-foreground">80% of sales, without refunds</p>
+            </div>
+            <div class="rounded-xl border border-line bg-card p-5 shadow-sm">
+                <p class="text-sm text-muted-foreground">Available to withdraw</p>
+                <p class="mt-1 text-2xl font-bold text-foreground">KES {{ availableBalance.toLocaleString('en-US', { minimumFractionDigits: 2 }) }}</p>
+                <Link :href="wallet().url" class="mt-1 inline-block text-xs font-semibold text-brand hover:underline">Open wallet</Link>
             </div>
             <div class="rounded-xl border border-line bg-card p-5 shadow-sm">
                 <p class="text-sm text-muted-foreground">Pending Refunds</p>

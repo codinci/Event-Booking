@@ -2,30 +2,29 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\RefundStatus;
+use App\Enums\WithdrawalStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\PaymentAttempt;
 use App\Models\Refund;
 use App\Models\User;
+use App\Models\Withdrawal;
+use App\Payments\RevenueLedger;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function index(): Response
+    public function index(RevenueLedger $ledger): Response
     {
         $pendingRefunds = Refund::query()
-            ->where('status', 'awaiting_approval')
+            ->whereIn('status', [RefundStatus::AwaitingApproval, RefundStatus::Failed])
             ->count();
 
         $reviewRefunds = Refund::query()
             ->where('status', 'review')
             ->count();
-
-        $totalPlatformFees = PaymentAttempt::query()
-            ->where('status', 'completed')
-            ->get()
-            ->sum(fn ($attempt) => $attempt->amount - $attempt->organizer_share);
 
         $totalEvents = Event::count();
         $totalUsers = User::count();
@@ -38,10 +37,11 @@ class DashboardController extends Controller
         return Inertia::render('Admin/Dashboard', [
             'pendingRefunds' => $pendingRefunds,
             'reviewRefunds' => $reviewRefunds,
-            'totalPlatformFees' => $totalPlatformFees / 100,
+            'totalPlatformFees' => $ledger->totals()['platform_fee'] / 100,
             'totalEvents' => $totalEvents,
             'totalUsers' => $totalUsers,
             'stuckPayments' => $stuckPayments,
+            'payoutsInReview' => Withdrawal::where('status', WithdrawalStatus::Review)->count(),
         ]);
     }
 }

@@ -13,9 +13,9 @@ class DarajaClient
      *
      * @param  array<string, mixed>  $config  Needs `key` and `secret`.
      */
-    public static function request(array $config): PendingRequest
+    public static function request(array $config, ?string $baseUrl = null): PendingRequest
     {
-        $baseUrl = rtrim((string) config('payments.daraja_base_url'), '/');
+        $baseUrl = rtrim($baseUrl ?? (string) config('payments.daraja_base_url'), '/');
 
         $token = Http::baseUrl($baseUrl)->timeout(8)
             ->withBasicAuth($config['key'], $config['secret'])

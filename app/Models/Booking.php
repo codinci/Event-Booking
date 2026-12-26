@@ -85,6 +85,18 @@ class Booking extends Model
                 ->where('payment_hold_expires_at', '>', now())));
     }
 
+    /**
+     * Bookings that are paid and still going ahead. A cancelled booking goes back
+     * to "paid" when its refund is declined, so the payment alone isn't enough.
+     *
+     * @param  Builder<Booking>  $query
+     * @return Builder<Booking>
+     */
+    public function scopePaid(Builder $query): Builder
+    {
+        return $query->where('status', BookingStatus::Confirmed)->where('payment_status', PaymentStatus::Paid);
+    }
+
     /** @return HasMany<PaymentAttempt, $this> */
     public function paymentAttempts(): HasMany
     {

@@ -66,6 +66,9 @@ class BookingCancellations
             $refunds = 0;
 
             $event->bookings()->where('status', '!=', BookingStatus::Cancelled)->eachById(function (Booking $booking) use (&$refunds) {
+                // A payment may have confirmed this booking since it was listed.
+                $booking = Booking::query()->lockForUpdate()->findOrFail($booking->id);
+
                 if ($booking->status === BookingStatus::Pending) {
                     $this->release->failAndRelease($booking);
 

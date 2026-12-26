@@ -174,6 +174,7 @@ const resolve = (refund: RefundRow, outcome: 'completed' | 'failed') => {
                                         Reason (shown to the customer)
                                         <input v-model="rejectReason" required maxlength="255" class="rounded border p-1.5 text-sm" />
                                     </label>
+                                    <p class="text-xs text-muted-foreground">The platform holds the money. It is not paid to the organizer.</p>
                                     <div class="flex gap-2">
                                         <button type="submit" class="rounded-md border border-destructive px-3 py-1.5 text-destructive" :disabled="busy === refund.id">
                                             Confirm reject

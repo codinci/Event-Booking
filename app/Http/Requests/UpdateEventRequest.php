@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Event;
+use App\Models\PaymentAttempt;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -85,6 +86,10 @@ class UpdateEventRequest extends FormRequest
             $event = $this->route('event');
             $ticketTypes = $this->input('ticket_types', []);
 
+            if ($event instanceof Event && $validator->errors()->isEmpty() && $this->reschedulesSettledEvent($event)) {
+                $validator->errors()->add('ends_at', 'This event has ended and its payments are settled, so its dates can no longer change.');
+            }
+
             if (! $event instanceof Event || empty($ticketTypes)) {
                 return;
             }
@@ -100,5 +105,14 @@ class UpdateEventRequest extends FormRequest
                 }
             }
         });
+    }
+
+    /** Once an event is over, its earnings can be withdrawn, so its dates are final. */
+    private function reschedulesSettledEvent(Event $event): bool
+    {
+        return $event->ends_at->isPast()
+            && (! $event->starts_at->equalTo($this->date('starts_at')) || ! $event->ends_at->equalTo($this->date('ends_at')))
+            && PaymentAttempt::whereRelation('booking', 'event_id', $event->id)
+                ->whereIn('status', ['succeeded', 'late_success'])->exists();
     }
 }

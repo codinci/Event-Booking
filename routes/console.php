@@ -8,9 +8,11 @@ use App\Models\PaymentAttempt;
 use App\Models\Refund;
 use App\Models\User;
 use App\Payments\BookingPayments;
+use App\Payments\PayoutPhone;
 use App\Payments\RefundPayouts;
 use App\Payments\SendBookingPaymentEmail;
 use App\Payments\SendBookingSms;
+use App\Payments\WithdrawalPayouts;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -45,6 +47,12 @@ Artisan::command('payments:reconcile', function (BookingPayments $payments, Send
     $refunds->flagStale();
 })->purpose('Reconcile sandbox payments and SMS, and send approved refunds');
 
+// Separate from customer refunds, so neither can hold up or pay for the other.
+Artisan::command('payouts:process', function (WithdrawalPayouts $payouts, PayoutPhone $phones) {
+    $phones->prune();
+    $payouts->processDue();
+})->purpose('Send requested organizer withdrawals through the sandbox and flag stuck ones');
+
 Artisan::command('bookings:expire-holds', function (BookingPayments $payments) {
     Booking::where('status', BookingStatus::Pending)->where('payment_hold_expires_at', '<=', now())
         ->eachById(fn (Booking $booking) => $payments->expire($booking->id));
@@ -64,6 +72,8 @@ Artisan::command('users:make-admin {email}', function (string $email) {
 })->purpose('Give an existing user the admin role so they can approve refunds');
 
 Schedule::command('payments:reconcile')->everyThirtySeconds()->withoutOverlapping(5);
+
+Schedule::command('payouts:process')->everyThirtySeconds()->withoutOverlapping(5);
 
 // Runs in every environment: unpaid holds must release tickets in production too.
 Schedule::command('bookings:expire-holds')->everyMinute()->withoutOverlapping();
