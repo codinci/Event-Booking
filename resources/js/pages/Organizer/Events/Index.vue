@@ -78,7 +78,7 @@ const publishEvent = (eventId: number) => {
                         v-if="event.tickets_issued_count && event.status !== 'cancelled'"
                         :href="checkIn(event.id).url"
                         class="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-hover"
-                        :aria-label="`Check in ${event.title}`"
+                        :aria-label="`Check-in: ${event.title}`"
                     >
                         Check-in
                     </Link>

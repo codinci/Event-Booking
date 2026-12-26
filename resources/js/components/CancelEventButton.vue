@@ -27,7 +27,7 @@ const cancelEvent = () => {
         type="button"
         class="rounded-lg border border-destructive/40 px-4 py-2 text-sm font-semibold text-destructive transition hover:bg-destructive/10 disabled:opacity-50"
         :disabled="processing"
-        :aria-label="`Cancel ${event.title}`"
+        :aria-label="`Cancel event: ${event.title}`"
         @click="cancelEvent"
     >
         Cancel event

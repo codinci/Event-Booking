@@ -9,6 +9,7 @@
         "check": "vite build",
         "check:fix": "vite check --fix",
         "test": "vp test run",
+        "test:e2e": "playwright test",
         "types:check": "vue-tsc --noEmit"
     },
     "dependencies": {

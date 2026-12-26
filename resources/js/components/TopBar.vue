@@ -88,12 +88,12 @@ onBeforeUnmount(router.on('navigate', () => (open.value = false)));
                     <DropdownMenuTrigger as-child>
                         <button
                             type="button"
-                            aria-label="Account menu"
                             class="flex items-center gap-3 rounded-lg px-2 py-2 text-left transition hover:bg-hover"
                             data-test="topbar-user-button"
                         >
                             <!-- The name would push the menu button off a phone screen. -->
-                            <UserInfo :user="user" class="max-sm:last:hidden" />
+                            <span class="flex items-center gap-3 max-sm:[&>div]:sr-only"><UserInfo :user="user" /></span>
+                            <span class="sr-only">Account menu</span>
 
                             <ChevronsUpDown
                                 class="size-4 shrink-0 text-muted-foreground"

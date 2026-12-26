@@ -111,27 +111,27 @@ const cardClass = 'rounded-xl border border-line bg-card p-6 shadow-sm';
                     <section :class="cardClass" aria-labelledby="details">
                         <h2 id="details" class="text-xl font-bold text-foreground">Event details</h2>
                         <dl class="mt-5 space-y-4 text-muted-foreground">
-                            <div class="flex gap-3">
-                                <CalendarDays class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-                                <div>
-                                    <dt class="sr-only">Date</dt>
-                                    <dd class="text-foreground">{{ formatFullDay(event.starts_at) }}</dd>
-                                </div>
+                            <div class="relative pl-8">
+                                <dt>
+                                    <CalendarDays class="absolute top-0.5 left-0 size-5" aria-hidden="true" />
+                                    <span class="sr-only">Date</span>
+                                </dt>
+                                <dd class="text-foreground">{{ formatFullDay(event.starts_at) }}</dd>
                             </div>
-                            <div class="flex gap-3">
-                                <Clock class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-                                <div>
-                                    <dt class="sr-only">Time</dt>
-                                    <dd class="text-foreground">{{ formatTime(event.starts_at) }} – {{ formatTime(event.ends_at) }}</dd>
-                                </div>
+                            <div class="relative pl-8">
+                                <dt>
+                                    <Clock class="absolute top-0.5 left-0 size-5" aria-hidden="true" />
+                                    <span class="sr-only">Time</span>
+                                </dt>
+                                <dd class="text-foreground">{{ formatTime(event.starts_at) }} – {{ formatTime(event.ends_at) }}</dd>
                             </div>
-                            <div v-if="event.venue || event.location" class="flex gap-3">
-                                <MapPin class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-                                <div>
-                                    <dt class="sr-only">Venue</dt>
-                                    <dd class="text-foreground">{{ event.venue }}</dd>
-                                    <dd v-if="event.location" class="text-sm">{{ event.location }}</dd>
-                                </div>
+                            <div v-if="event.venue || event.location" class="relative pl-8">
+                                <dt>
+                                    <MapPin class="absolute top-0.5 left-0 size-5" aria-hidden="true" />
+                                    <span class="sr-only">Venue</span>
+                                </dt>
+                                <dd class="text-foreground">{{ event.venue }}</dd>
+                                <dd v-if="event.location" class="text-sm">{{ event.location }}</dd>
                             </div>
                         </dl>
                         <template v-if="event.description">

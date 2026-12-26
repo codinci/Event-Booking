@@ -114,7 +114,7 @@ const resolve = (refund: RefundRow, outcome: 'completed' | 'failed') => {
             {{ error }}
         </p>
 
-        <div v-if="refunds.data.length" class="overflow-x-auto rounded-lg border">
+        <div v-if="refunds.data.length" tabindex="0" role="region" aria-label="Refunds" class="overflow-x-auto rounded-lg border">
             <table class="w-full text-left text-sm">
                 <thead class="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                     <tr>

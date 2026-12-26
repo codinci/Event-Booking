@@ -43,7 +43,7 @@ const cards = computed(() => [
 
         <section class="space-y-3" aria-labelledby="by-event">
             <h2 id="by-event" class="text-lg font-semibold text-foreground">Revenue by event</h2>
-            <div v-if="events.data.length" class="overflow-x-auto rounded-xl border border-line bg-card shadow-sm">
+            <div v-if="events.data.length" tabindex="0" role="region" aria-label="Earnings by event" class="overflow-x-auto rounded-xl border border-line bg-card shadow-sm">
                 <table class="w-full text-left text-sm">
                     <thead class="border-b border-line text-muted-foreground">
                         <tr>

@@ -51,3 +51,4 @@ HIGH_PRIORITY_TASKS.md
 /debug.log
 /test-results
 /playwright-report
+/test-results-demo

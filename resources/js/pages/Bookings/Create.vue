@@ -88,7 +88,7 @@ const stepClass =
                     <li
                         v-for="ticket in event.ticket_types"
                         :key="ticket.id"
-                        class="flex items-center justify-between gap-4 rounded-lg border border-line p-4"
+                        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-lg border border-line p-4"
                     >
                         <div>
                             <h3 :id="`ticket-${ticket.id}`" class="font-semibold text-foreground">{{ ticket.name }}</h3>
