@@ -5,6 +5,8 @@ services:
       context: .
       dockerfile: docker/php/Dockerfile
     container_name: event-booking-app
+    environment:
+      SANDBOX_MAIL_IN_DOCKER: "true"
     restart: unless-stopped
     working_dir: /var/www
     volumes:
@@ -37,6 +39,8 @@ services:
       context: .
       dockerfile: docker/php/Dockerfile
     container_name: event-booking-queue
+    environment:
+      SANDBOX_MAIL_IN_DOCKER: "true"
     restart: unless-stopped
     working_dir: /var/www
     command: php artisan queue:work database --sleep=3 --tries=3 --timeout=90
@@ -56,6 +60,8 @@ services:
       context: .
       dockerfile: docker/php/Dockerfile
     container_name: event-booking-scheduler
+    environment:
+      SANDBOX_MAIL_IN_DOCKER: "true"
     restart: unless-stopped
     working_dir: /var/www
     command: php artisan schedule:work
@@ -63,6 +69,8 @@ services:
       - ./:/var/www
       - vendor:/var/www/vendor
     depends_on:
+      mailpit:
+        condition: service_healthy
       mysql:
         condition: service_healthy
       redis:
@@ -141,6 +149,12 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     environment:
       MP_DATABASE: /data/mailpit.db
     volumes:

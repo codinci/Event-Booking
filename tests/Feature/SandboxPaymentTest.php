@@ -29,7 +29,9 @@ class SandboxPaymentTest extends TestCase
     {
         parent::setUp();
 
-        config(['mail.mailers.payment_sandbox' => ['transport' => 'array']]);
+        if (getenv('TEST_MAILPIT') !== '1') {
+            config(['mail.mailers.payment_sandbox' => ['transport' => 'array']]);
+        }
     }
 
     public function test_booking_owner_confirms_one_simulated_payment_and_records_both_shares(): void
@@ -154,6 +156,23 @@ class SandboxPaymentTest extends TestCase
         );
     }
 
+    public function test_cancelled_bookings_cannot_block_the_next_receipt_batch(): void
+    {
+        $payments = app(BookingPayments::class);
+        for ($i = 0; $i < 20; $i++) {
+            [$cancelled] = $this->reserve();
+            $payments->start($cancelled, 'fake', null);
+            $cancelled->update(['status' => BookingStatus::Cancelled]);
+        }
+
+        [$booking] = $this->reserve();
+        $payments->start($booking, 'fake', null);
+        $this->artisan('payments:reconcile')->assertSuccessful();
+
+        $this->assertDatabaseHas('payment_attempts', ['booking_id' => $booking->id, 'email_status' => 'sent']);
+        $this->assertSame(1, PaymentAttempt::where('email_status', 'sent')->count());
+    }
+
     public function test_daraja_callback_waits_for_verified_query_and_submits_sms_once(): void
     {
         [$booking] = $this->reserve();
@@ -204,10 +223,14 @@ class SandboxPaymentTest extends TestCase
         $this->assertStringNotContainsString('/receipt', $message->getTextBody());
         $this->assertCount(1, $message->getAttachments());
         $attachment = $message->getAttachments()[0];
-        $this->assertSame('RCT-'.$booking->reference.'.html', $attachment->getFilename());
-        $this->assertStringContainsString('KES 1,000.00', $attachment->getBody());
+        $this->assertSame('RCT-'.$booking->reference.'.pdf', $attachment->getFilename());
+        $this->assertSame('application/pdf', $attachment->getMediaType().'/'.$attachment->getMediaSubtype());
+        $this->assertStringStartsWith('%PDF-', $attachment->getBody());
         $this->get(route('bookings.receipt', $booking))
             ->assertOk()
+            ->assertSee('Gather')
+            ->assertSee('M-PESA')
+            ->assertSee($booking->event->title)
             ->assertSee('RCT-'.$booking->reference)
             ->assertSee('KES 1,000.00');
 

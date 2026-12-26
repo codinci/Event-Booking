@@ -37,8 +37,7 @@ Artisan::command('payments:reconcile', function (BookingPayments $payments, Send
     PaymentAttempt::where('email_status', 'sending')->where('updated_at', '<=', now()->subMinutes(5))
         ->update(['email_status' => 'review']);
 
-    PaymentAttempt::where('email_status', 'pending')->limit(20)->get()
-        ->each(fn (PaymentAttempt $attempt) => $email->send($attempt));
+    $email->sendPending();
 
     Refund::where('status', RefundStatus::Approved)->orderBy('approved_at')->limit(20)->get()
         ->each(fn (Refund $refund) => $refunds->send($refund));
