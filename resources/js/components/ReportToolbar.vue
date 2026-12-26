@@ -58,7 +58,7 @@ const buttonClass = 'rounded-lg border border-line bg-card px-4 py-2 text-sm fon
                     <input v-model="form.to" type="date" class="rounded-lg border border-line bg-card px-3 py-2 text-sm font-normal" />
                 </label>
                 <button type="submit" :class="buttonClass">Apply</button>
-                <button v-if="dates.from || dates.to" type="button" class="py-2 text-sm font-semibold text-brand hover:underline" @click="clear">
+                <button v-if="dates.from || dates.to" type="button" class="py-2 text-sm font-semibold text-brand-strong hover:underline" @click="clear">
                     Show all time
                 </button>
             </form>

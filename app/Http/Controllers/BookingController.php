@@ -7,10 +7,13 @@ use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\Event;
 use App\Models\PaymentAttempt;
+use App\Models\Ticket;
 use App\Payments\BookingCancellations;
 use App\Payments\BookingPayments;
 use App\Payments\RefundRequests;
 use App\services\BookingService;
+use App\Tickets\TicketCode;
+use App\Tickets\TicketPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -166,6 +169,7 @@ class BookingController extends Controller
         BookingPayments $payments,
         BookingCancellations $cancellations,
         RefundRequests $refunds,
+        TicketPdf $ticketPdf,
     ): Response {
         abort_unless(
             $booking->user_id === $request->user()->id,
@@ -187,6 +191,7 @@ class BookingController extends Controller
             'paymentGateways' => (object) $payments->gateways(),
             'paymentUrl' => route('bookings.pay', $booking),
             'receiptUrl' => route('bookings.receipt', $booking),
+            'tickets' => $this->tickets($booking, $ticketPdf),
             'paymentAttempt' => PaymentAttempt::query()->where('booking_id', $booking->id)->latest('id')
                 ->first(['status', 'refund_status', 'next_check_at', 'receipt_number']),
             'refund' => $refund ? [
@@ -226,5 +231,33 @@ class BookingController extends Controller
                 ])->values(),
             ],
         ]);
+    }
+
+    /**
+     * The printed codes and their status. The QR tokens are only ever put in the PDF.
+     *
+     * @return array{list: array<int, array{code: string, type: string, status: string}>, downloads: list<string>}
+     */
+    private function tickets(Booking $booking, TicketPdf $pdf): array
+    {
+        $files = $pdf->files($booking);
+
+        return [
+            'list' => $booking->tickets()->with('item.ticketType')->orderBy('booking_item_id')->orderBy('sequence')
+                ->limit(TicketPdf::PER_FILE)->get()
+                ->map(fn (Ticket $ticket) => [
+                    'code' => TicketCode::display($ticket->code),
+                    'type' => $ticket->item->ticketType->name,
+                    'status' => match (true) {
+                        $ticket->invalidated_at !== null => 'cancelled',
+                        $ticket->checked_in_at !== null => 'used',
+                        default => 'valid',
+                    },
+                ])->all(),
+            'downloads' => $files === 0 ? [] : array_map(
+                fn (int $file) => route('bookings.tickets', ['booking' => $booking, 'file' => $file]),
+                range(1, $files),
+            ),
+        ];
     }
 }

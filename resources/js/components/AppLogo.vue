@@ -7,7 +7,7 @@ const name = usePage().props.name;
 
 <template>
     <div
-        class="flex aspect-square size-8 items-center justify-center rounded-md bg-brand text-white"
+        class="flex aspect-square size-8 items-center justify-center rounded-md bg-brand text-brand-foreground"
     >
         <AppLogoIcon class="size-5 fill-current" />
     </div>

@@ -65,6 +65,9 @@
     --color-hover: var(--hover);
     --color-brand: var(--brand);
     --color-brand-hover: var(--brand-hover);
+    /* Coral is too light for text on white, and for white text on it. */
+    --color-brand-strong: var(--brand-strong);
+    --color-brand-foreground: var(--brand-foreground);
 }
 
 /*
@@ -107,10 +110,10 @@
     --secondary: hsl(0 0% 92.1%);
     --secondary-foreground: hsl(0 0% 9%);
     --muted: hsl(0 0% 96.1%);
-    --muted-foreground: hsl(0 0% 45.1%);
+    --muted-foreground: hsl(24 7% 38%);
     --accent: hsl(0 0% 96.1%);
     --accent-foreground: hsl(0 0% 9%);
-    --destructive: hsl(0 84.2% 60.2%);
+    --destructive: hsl(0 72% 45%);
     --destructive-foreground: hsl(0 0% 98%);
     --border: hsl(0 0% 92.8%);
     --input: hsl(0 0% 89.8%);
@@ -135,6 +138,8 @@
     --hover: #f4ebe3;
     --brand: #e9784f;
     --brand-hover: #d9653d;
+    --brand-strong: #a8431f;
+    --brand-foreground: #29150c;
 }
 
 
@@ -177,6 +182,8 @@
     --hover: #292423;
     --brand: #f08a63;
     --brand-hover: #f39b78;
+    --brand-strong: #f2a17e;
+    --brand-foreground: #29150c;
 }
 
 @layer base {
@@ -185,5 +192,24 @@
     }
     body {
         @apply bg-background text-foreground;
+    }
+}
+
+@layer base {
+    /* One visible focus style everywhere, including on plain links. */
+    :focus-visible {
+        outline: 2px solid var(--brand-strong);
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        ::before,
+        ::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+            scroll-behavior: auto !important;
+        }
     }
 }

@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class FontLoadingTest extends TestCase
 {
+    use RefreshDatabase;
+
     /**
      * Browsers use the last matching @font-face rule. When each format has its
      * own rule, they preload WOFF2 and then download WOFF for the same text.

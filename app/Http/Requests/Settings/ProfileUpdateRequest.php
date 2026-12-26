@@ -17,6 +17,12 @@ class ProfileUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        return $this->profileRules($this->user()->id);
+        return [
+            ...$this->profileRules($this->user()->id),
+            // Only shown to people who can run events, and shown publicly on their organizer page.
+            'organizer_bio' => $this->user()->isOrganizer() || $this->user()->isAdmin()
+                ? ['nullable', 'string', 'max:1000']
+                : ['exclude'],
+        ];
     }
 }

@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { Deferred, Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, reactive, ref } from 'vue';
+import BarChart from '@/components/BarChart.vue';
+import ChartSkeleton from '@/components/ChartSkeleton.vue';
 import InputError from '@/components/InputError.vue';
 import PageLinks from '@/components/PageLinks.vue';
 import { formatDay, formatMinute } from '@/lib/dates';
 import { formatCents, largestWithdrawal, withdrawalProblem } from '@/lib/money';
+import { index as walletIndex } from '@/routes/organizer/wallet';
 import { index as reports } from '@/routes/organizer/reports';
 import { store as sendCode, verify as verifyCode } from '@/routes/organizer/wallet/phone';
 import { cancel as cancelWithdrawal, store as storeWithdrawal } from '@/routes/organizer/wallet/withdrawals';
-import type { Paginated } from '@/types/reports';
+import type { Paginated, ReportDates } from '@/types/reports';
 
 type Withdrawal = {
     id: number;
@@ -55,7 +58,29 @@ const props = defineProps<{
     };
     withdrawals: Paginated<Withdrawal>;
     transactions: Paginated<Transaction>;
+    filters: ReportDates & { status: string | null };
+    statuses: Record<string, string>;
+    trends?: { earnings: Point[]; withdrawals: Point[] };
 }>();
+
+type Point = { label: string; value: number };
+
+const filters = reactive({ status: props.filters.status ?? '', from: props.filters.from ?? '', to: props.filters.to ?? '' });
+const filtering = ref(false);
+const filtered = computed(() => Boolean(props.filters.status || props.filters.from || props.filters.to));
+const applyFilters = () =>
+    router.get(walletIndex.url({ query: Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) }), {}, {
+        only: ['transactions', 'filters'],
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+        onStart: () => (filtering.value = true),
+        onFinish: () => (filtering.value = false),
+    });
+const clearFilters = () => {
+    Object.assign(filters, { status: '', from: '', to: '' });
+    applyFilters();
+};
 
 const page = usePage();
 const withdrawalError = computed(() => (page.props.errors as Record<string, string>).withdrawal);
@@ -136,7 +161,7 @@ const counts = (transaction: Transaction) => ['pending', 'available'].includes(t
 
 const inputClass = 'w-full rounded-lg border border-line bg-card px-3 py-2 text-sm';
 const primaryClass =
-    'rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-hover disabled:opacity-50';
+    'rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground shadow-sm transition hover:bg-brand-hover disabled:opacity-50';
 const secondaryClass =
     'rounded-lg border border-line px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-hover disabled:opacity-50';
 </script>
@@ -165,10 +190,10 @@ const secondaryClass =
             afterwards. Your next earnings cover this first. Withdrawals that haven't been sent will be cancelled.
         </p>
 
-        <dl class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <div v-for="card in cards" :key="card.label" class="rounded-xl border border-line bg-card p-5 shadow-sm">
+        <dl class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            <div v-for="card in cards" :key="card.label" class="rounded-xl border border-line bg-card p-3 shadow-sm sm:p-5">
                 <dt class="text-sm text-muted-foreground">{{ card.label }}</dt>
-                <dd class="mt-1 text-xl font-bold" :class="card.highlight ? 'text-brand' : 'text-foreground'">{{ formatCents(card.amount) }}</dd>
+                <dd class="mt-1 text-lg font-bold sm:text-xl" :class="card.highlight ? 'text-brand-strong' : 'text-foreground'">{{ formatCents(card.amount) }}</dd>
                 <dd class="mt-1 text-xs text-muted-foreground">{{ card.hint }}</dd>
             </div>
         </dl>
@@ -267,6 +292,16 @@ const secondaryClass =
             </section>
         </div>
 
+        <Deferred data="trends">
+            <template #fallback>
+                <div class="grid gap-4 md:grid-cols-2"><ChartSkeleton /><ChartSkeleton /></div>
+            </template>
+            <div v-if="trends" class="grid items-start gap-4 md:grid-cols-2">
+                <BarChart title="Earned" description="Your share of ticket sales per month" period="Month" :points="trends.earnings" />
+                <BarChart title="Paid out" description="Completed withdrawals per month" period="Month" :points="trends.withdrawals" />
+            </div>
+        </Deferred>
+
         <section class="space-y-3" aria-labelledby="withdrawals">
             <h2 id="withdrawals" class="text-lg font-semibold text-foreground">Withdrawals</h2>
             <InputError :message="withdrawalError" />
@@ -286,12 +321,12 @@ const secondaryClass =
                         </p>
                         <p v-if="withdrawal.transaction_id" class="text-sm text-muted-foreground">Transaction {{ withdrawal.transaction_id }}</p>
                     </div>
-                    <div class="space-y-2 text-right">
+                    <div class="space-y-2 sm:text-right">
                         <p class="font-semibold text-foreground">{{ formatCents(withdrawal.amount) }}</p>
                         <button
                             v-if="withdrawal.status === 'requested'"
                             type="button"
-                            class="text-sm font-semibold text-brand hover:underline disabled:opacity-50"
+                            class="text-sm font-semibold text-brand-strong hover:underline disabled:opacity-50"
                             :disabled="cancelling === withdrawal.id"
                             :aria-label="`Cancel ${withdrawal.number}`"
                             @click="cancel(withdrawal)"
@@ -307,14 +342,33 @@ const secondaryClass =
 
         <section class="space-y-3" aria-labelledby="transactions">
             <h2 id="transactions" class="text-lg font-semibold text-foreground">Ticket payments</h2>
-            <ul v-if="transactions.data.length" class="divide-y divide-line overflow-hidden rounded-xl border border-line bg-card shadow-sm">
+            <form class="flex flex-wrap items-end gap-3" aria-label="Filter ticket payments" @submit.prevent="applyFilters">
+                <label class="grid gap-1 text-sm font-medium">
+                    Status
+                    <select v-model="filters.status" :class="inputClass" @change="applyFilters">
+                        <option value="">All</option>
+                        <option v-for="(label, key) in statuses" :key="key" :value="key">{{ label }}</option>
+                    </select>
+                </label>
+                <label class="grid gap-1 text-sm font-medium">
+                    Paid from
+                    <input v-model="filters.from" type="date" :max="filters.to || undefined" :class="inputClass" @change="applyFilters" />
+                </label>
+                <label class="grid gap-1 text-sm font-medium">
+                    Until
+                    <input v-model="filters.to" type="date" :min="filters.from || undefined" :class="inputClass" @change="applyFilters" />
+                </label>
+                <button v-if="filtered" type="button" :class="secondaryClass" @click="clearFilters">Clear</button>
+                <InputError :message="(page.props.errors as Record<string, string>).to ?? (page.props.errors as Record<string, string>).from" />
+            </form>
+            <ul v-if="transactions.data.length" :aria-busy="filtering" :class="{ 'opacity-50': filtering }" class="divide-y divide-line overflow-hidden rounded-xl border border-line bg-card shadow-sm">
                 <li v-for="transaction in transactions.data" :key="transaction.id" class="flex flex-wrap items-start justify-between gap-4 p-4">
                     <div class="min-w-0">
                         <p class="font-semibold text-foreground">{{ transaction.event_title }}</p>
                         <p class="text-sm text-muted-foreground">{{ transaction.booking_reference }} · {{ formatMinute(transaction.paid_at) }}</p>
                         <p class="text-sm text-muted-foreground">{{ transactionStatus(transaction) }}</p>
                     </div>
-                    <div class="text-right">
+                    <div class="sm:text-right">
                         <p class="font-semibold" :class="counts(transaction) ? 'text-foreground' : 'text-muted-foreground line-through'">
                             {{ formatCents(transaction.share) }}
                         </p>
@@ -322,7 +376,7 @@ const secondaryClass =
                     </div>
                 </li>
             </ul>
-            <p v-else class="text-sm text-muted-foreground">No ticket payments yet.</p>
+            <p v-else class="text-sm text-muted-foreground">{{ filtered ? 'No payments match these filters.' : 'No ticket payments yet.' }}</p>
             <PageLinks label="Payment pages" :pages="transactions" />
         </section>
     </main>

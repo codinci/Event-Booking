@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { Link, router, useForm, usePage, usePoll } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/vue3';
+import { CircleCheck, CircleX, Clock, Download } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue';
+import CheckoutSteps from '@/components/CheckoutSteps.vue';
+import { formatFullDay, formatTime } from '@/lib/dates';
+import { formatShillings as formatPrice } from '@/lib/money';
 
 interface BookingItem {
     id: number;
@@ -37,6 +41,10 @@ const props = defineProps<{
     paymentGateways: Record<string, string>;
     paymentUrl: string;
     receiptUrl: string;
+    tickets: {
+        list: { code: string; type: string; status: 'valid' | 'used' | 'cancelled' }[];
+        downloads: string[];
+    };
     paymentAttempt: {
         status: string;
         refund_status: string | null;
@@ -116,7 +124,7 @@ const checkSeconds = computed(() =>
 );
 const { start, stop } = usePoll(
     10000,
-    { only: ['booking', 'paymentAttempt'] },
+    { only: ['booking', 'paymentAttempt', 'tickets', 'refund', 'cancellation'] },
     { autoStart: false },
 );
 watchEffect(() => {
@@ -127,209 +135,171 @@ watchEffect(() => {
     }
 });
 
-const formatDate = (date: string) => {
-    return new Intl.DateTimeFormat('en-KE', {
-        dateStyle: 'full',
-        timeStyle: 'short',
-    }).format(new Date(date));
-};
+const countdown = computed(() => `${Math.floor(holdSeconds.value / 60)}:${String(holdSeconds.value % 60).padStart(2, '0')}`);
+const holding = computed(() => props.booking.status === 'pending' && holdSeconds.value > 0);
+const canPay = computed(() => holding.value && !waiting.value && Object.keys(props.paymentGateways).length > 0);
 
-const formatPrice = (price: string | number) => {
-    return new Intl.NumberFormat('en-KE', {
-        style: 'currency',
-        currency: 'KES',
-    }).format(Number(price));
-};
+// With only one way to pay there is nothing to choose.
+const gatewayKeys = Object.keys(props.paymentGateways);
+if (gatewayKeys.length === 1) {
+    payment.gateway = gatewayKeys[0];
+}
 
-const statusLabel = (status: string) => {
-    return status.charAt(0).toUpperCase() + status.slice(1);
-};
+const heading = computed(() => {
+    if (props.booking.status === 'confirmed') {
+        return { title: "You're going!", text: 'Your payment went through and your tickets are ready.', icon: CircleCheck };
+    }
+
+    if (props.booking.status === 'cancelled') {
+        return { title: 'Booking cancelled', text: 'These tickets can no longer be used.', icon: CircleX };
+    }
+
+    if (waiting.value) {
+        return { title: 'Checking your payment', text: "This page updates by itself. You don't need to pay again.", icon: Clock };
+    }
+
+    return holding.value
+        ? { title: 'Your tickets are on hold', text: 'Pay before the time runs out to keep them.', icon: Clock }
+        : { title: 'Your hold has expired', text: 'The tickets are going back on sale. You can book again if there are any left.', icon: CircleX };
+});
+
+const ticketStatus = { valid: 'Ready to use', used: 'Checked in', cancelled: 'Cancelled' } as const;
+const primaryClass =
+    'rounded-lg bg-brand px-4 py-3 text-center font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:opacity-50';
 </script>
 
 <template>
-    <div class="min-h-screen bg-orange-50 px-4 py-10">
-        <main class="mx-auto max-w-3xl">
-            <div class="rounded-xl bg-white shadow-sm">
-                <div class="border-b border-gray-100 px-6 py-8 text-center">
-                    <div
-                        class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-orange-100 text-2xl text-orange-600"
-                    >
-                        ✓
-                    </div>
+    <Head :title="`Booking ${booking.reference}`" />
+    <main id="content" class="mx-auto w-full max-w-3xl space-y-6 px-4 py-6">
+        <CheckoutSteps v-if="booking.status !== 'cancelled' && (holding || waiting || booking.status === 'confirmed')" :current="booking.status === 'confirmed' ? 3 : 2" :done="booking.status === 'confirmed'" />
 
-                    <h1 class="mt-5 text-3xl font-bold text-gray-900">
-                        Booking received
-                    </h1>
-
-                    <p class="mt-2 text-gray-600">
-                        Your booking has been created successfully.
+        <header class="rounded-xl border border-line bg-card p-6 shadow-sm" role="status">
+            <div class="flex items-start gap-4">
+                <component :is="heading.icon" class="mt-1 size-8 shrink-0 text-brand-strong" aria-hidden="true" />
+                <div>
+                    <h1 class="text-2xl font-bold text-foreground">{{ heading.title }}</h1>
+                    <p class="mt-1 text-muted-foreground">{{ heading.text }}</p>
+                    <p class="mt-3 text-sm text-muted-foreground">
+                        Booking reference <span class="font-mono font-semibold text-foreground">{{ booking.reference }}</span>
                     </p>
-
-                    <div
-                        class="mx-auto mt-5 inline-flex rounded-full bg-orange-100 px-4 py-2 text-sm font-semibold text-orange-700"
-                    >
-                        {{ statusLabel(booking.status) }}
-                    </div>
-                </div>
-
-                <div class="px-6 py-6">
-                    <a v-if="paymentAttempt?.receipt_number" :href="receiptUrl" class="mb-4 inline-block underline">
-                        View sandbox receipt
-                    </a>
-                    <p v-if="refundMessage" role="status" class="mb-6 rounded-lg border border-orange-200 bg-orange-50 p-4 text-sm text-gray-800">
-                        {{ refundMessage }}
-                    </p>
-                    <section
-                        v-if="booking.payment_hold_expires_at && booking.status !== 'confirmed'"
-                        class="mb-6 space-y-3 rounded-lg border p-4"
-                        aria-label="Payment"
-                    >
-                        <p v-if="holdSeconds && booking.status === 'pending'">
-                            Reservation expires in {{ holdSeconds }} seconds.
-                        </p>
-                        <p v-else>This reservation has expired.</p>
-                        <p v-if="waiting" role="status">
-                            We’re still checking your payment.
-                            <span v-if="checkSeconds">Next check in {{ checkSeconds }} seconds.</span>
-                        </p>
-                        <p v-if="paymentAttempt?.status === 'review'">
-                            The payment is taking longer than expected. Contact support with your booking reference.
-                        </p>
-                        <p v-if="paymentAttempt?.status === 'failed'" role="status">
-                            The gateway reported that payment failed.
-                        </p>
-                        <form
-                            v-if="holdSeconds && booking.status === 'pending' && !waiting && Object.keys(paymentGateways).length"
-                            class="grid gap-3"
-                            @submit.prevent="payment.post(paymentUrl)"
-                        >
-                            <label class="grid gap-1">
-                                Payment method
-                                <select v-model="payment.gateway" class="rounded border p-2" required>
-                                    <option value="" disabled>Select a payment method</option>
-                                    <option v-for="(label, key) in paymentGateways" :key="key" :value="key">
-                                        {{ label }}
-                                    </option>
-                                </select>
-                            </label>
-                            <label class="grid gap-1">
-                                Sandbox phone number
-                                <input v-model="payment.phone" type="tel" placeholder="+254…" class="rounded border p-2" :required="payment.gateway === 'daraja'" />
-                            </label>
-                            <p v-if="payment.errors.gateway || payment.errors.phone" role="alert">
-                                {{ payment.errors.gateway || payment.errors.phone }}
-                            </p>
-                            <button type="submit" class="rounded bg-orange-700 px-4 py-2 text-white" :disabled="payment.processing">
-                                Start sandbox payment
-                            </button>
-                        </form>
-                    </section>
-                    <div
-                        class="rounded-lg bg-gray-50 p-4 text-center"
-                    >
-                        <p class="text-xs font-medium uppercase tracking-wide text-gray-500">
-                            Booking reference
-                        </p>
-
-                        <p
-                            class="mt-1 text-2xl font-bold tracking-wider text-gray-900"
-                        >
-                            {{ booking.reference }}
-                        </p>
-                    </div>
-
-                    <div class="mt-8">
-                        <h2 class="text-xl font-bold text-gray-900">
-                            {{ booking.event.title }}
-                        </h2>
-
-                        <div class="mt-3 space-y-1 text-sm text-gray-600">
-                            <p>
-                                {{ formatDate(booking.event.starts_at) }}
-                            </p>
-
-                            <p v-if="booking.event.venue">
-                                {{ booking.event.venue }}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="mt-8">
-                        <h2 class="font-semibold text-gray-900">
-                            Tickets
-                        </h2>
-
-                        <div class="mt-3 divide-y rounded-lg border">
-                            <div
-                                v-for="item in booking.items"
-                                :key="item.id"
-                                class="flex items-center justify-between gap-4 p-4"
-                            >
-                                <div>
-                                    <p class="font-medium text-gray-900">
-                                        {{ item.ticket_type.name }}
-                                    </p>
-
-                                    <p class="text-sm text-gray-500">
-                                        {{ item.quantity }} ×
-                                        {{ formatPrice(item.unit_price) }}
-                                    </p>
-                                </div>
-
-                                <p class="font-semibold text-gray-900">
-                                    {{ formatPrice(item.total) }}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="mt-6 border-t pt-5">
-                        <div
-                            class="flex items-center justify-between text-lg font-bold"
-                        >
-                            <span>Total</span>
-
-                            <span class="text-orange-600">
-                                {{ formatPrice(booking.total_amount) }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <section v-if="cancellation" class="mt-8 rounded-lg border p-4" aria-label="Cancel booking">
-                        <p class="text-sm text-gray-600">
-                            You can cancel up to {{ cancellation.cutoff_hours }} hours before the event starts and get
-                            {{ formatPrice(cancellation.refund_amount) }} back (the ticket price minus the platform fee).
-                        </p>
-                        <p v-if="cancelError" role="alert" class="mt-2 text-sm text-red-700">{{ cancelError }}</p>
-                        <button
-                            type="button"
-                            class="mt-3 rounded-lg border border-red-300 px-4 py-2 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-                            :disabled="cancelling"
-                            @click="cancelBooking"
-                        >
-                            Cancel booking
-                        </button>
-                    </section>
-
-                    <div
-                        class="mt-8 flex flex-col gap-3 sm:flex-row"
-                    >
-                        <Link
-                            :href="`/events/${booking.event.id}`"
-                            class="rounded-lg bg-orange-500 px-4 py-3 text-center font-semibold text-white hover:bg-orange-600"
-                        >
-                            View event
-                        </Link>
-
-                        <Link
-                            href="/events"
-                            class="rounded-lg border border-gray-300 px-4 py-3 text-center font-semibold text-gray-700 hover:bg-gray-50"
-                        >
-                            Browse other events
-                        </Link>
-                    </div>
                 </div>
             </div>
-        </main>
-    </div>
+        </header>
+
+        <p v-if="refundMessage" role="status" class="rounded-xl border border-line bg-surface p-4 text-sm text-foreground">
+            {{ refundMessage }}
+        </p>
+
+        <section v-if="booking.status === 'pending'" class="space-y-4 rounded-xl border border-line bg-card p-6 shadow-sm" aria-labelledby="payment">
+            <div class="flex items-baseline justify-between gap-4">
+                <h2 id="payment" class="text-lg font-semibold text-foreground">Payment</h2>
+                <!-- Read out once by its label, not every second. -->
+                <p v-if="holding" role="timer" class="text-sm text-muted-foreground">
+                    Time left <strong class="text-lg text-foreground tabular-nums">{{ countdown }}</strong>
+                </p>
+            </div>
+
+            <div v-if="waiting" role="status" class="flex items-center gap-3 rounded-lg bg-muted p-4 text-sm text-foreground">
+                <span class="size-4 shrink-0 animate-spin rounded-full border-2 border-brand border-t-transparent" aria-hidden="true" />
+                <span>
+                    {{ paymentAttempt?.status === 'review'
+                        ? 'The payment is taking longer than expected. Contact support with your booking reference.'
+                        : 'Waiting for the payment provider.' }}
+                    <template v-if="checkSeconds"> Next check in {{ checkSeconds }} seconds.</template>
+                </span>
+            </div>
+            <p v-if="paymentAttempt?.status === 'failed' && holding" role="alert" class="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-foreground">
+                That payment didn't go through and you weren't charged. You can try again while your tickets are on hold.
+            </p>
+
+            <form v-if="canPay" class="grid gap-4" @submit.prevent="payment.post(paymentUrl)">
+                <label v-if="gatewayKeys.length > 1" class="grid gap-1 text-sm font-medium text-foreground">
+                    Payment method
+                    <select v-model="payment.gateway" class="rounded-lg border border-line bg-card px-3 py-2.5" required>
+                        <option value="" disabled>Select a payment method</option>
+                        <option v-for="(label, key) in paymentGateways" :key="key" :value="key">
+                            {{ label }}
+                        </option>
+                    </select>
+                </label>
+                <label v-if="payment.gateway === 'daraja'" class="grid gap-1 text-sm font-medium text-foreground">
+                    Sandbox phone number
+                    <input v-model="payment.phone" type="tel" placeholder="+254…" class="rounded-lg border border-line bg-card px-3 py-2.5" required />
+                </label>
+                <p v-if="payment.errors.gateway || payment.errors.phone" role="alert" class="text-sm text-destructive">
+                    {{ payment.errors.gateway || payment.errors.phone }}
+                </p>
+                <button type="submit" :class="primaryClass" :disabled="payment.processing">
+                    {{ payment.processing ? 'Paying…' : `Pay ${formatPrice(booking.total_amount)}` }}
+                </button>
+                <p class="text-xs text-muted-foreground">Sandbox payment. No real money moves.</p>
+            </form>
+            <Link v-else-if="!holding && !waiting" :href="`/events/${booking.event.id}`" class="inline-block" :class="primaryClass">Back to the event</Link>
+        </section>
+
+        <section v-if="tickets.list.length || booking.status === 'confirmed'" class="rounded-xl border border-line bg-card p-6 shadow-sm" aria-labelledby="your-tickets">
+            <h2 id="your-tickets" class="text-lg font-semibold text-foreground">Your tickets</h2>
+            <template v-if="tickets.list.length">
+                <template v-if="tickets.downloads.length">
+                    <p class="mt-1 text-sm text-muted-foreground">
+                        Each ticket has its own QR code and lets one person in once. Share each one only with the person using it.
+                    </p>
+                    <div class="mt-4 flex flex-wrap gap-3">
+                        <a v-for="(url, index) in tickets.downloads" :key="url" :href="url" class="inline-flex items-center gap-2" :class="primaryClass">
+                            <Download class="size-5" aria-hidden="true" />
+                            Download tickets<template v-if="tickets.downloads.length > 1"> (file {{ index + 1 }})</template>
+                        </a>
+                    </div>
+                </template>
+                <ul class="mt-4 divide-y divide-line rounded-lg border border-line">
+                    <li v-for="ticket in tickets.list" :key="ticket.code" class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                        <span class="text-foreground">{{ ticket.type }} · <span class="font-mono">{{ ticket.code }}</span></span>
+                        <span class="text-muted-foreground" :data-ticket-status="ticket.status">{{ ticketStatus[ticket.status] }}</span>
+                    </li>
+                </ul>
+            </template>
+            <p v-else class="mt-1 text-sm text-muted-foreground">
+                {{ paymentAttempt ? 'Your tickets are being prepared. Refresh this page in a few minutes.' : 'This booking has no payment on record, so it has no tickets.' }}
+            </p>
+            <a v-if="paymentAttempt?.receipt_number" :href="receiptUrl" class="mt-4 inline-block font-semibold text-brand-strong hover:underline">
+                View sandbox receipt
+            </a>
+        </section>
+
+        <section class="rounded-xl border border-line bg-card p-6 shadow-sm" aria-labelledby="order">
+            <h2 id="order" class="text-xl font-bold text-foreground">{{ booking.event.title }}</h2>
+            <p class="mt-2 text-sm text-muted-foreground">
+                {{ formatFullDay(booking.event.starts_at) }}, {{ formatTime(booking.event.starts_at) }}
+                <template v-if="booking.event.venue"><br />{{ booking.event.venue }}</template>
+            </p>
+            <dl class="mt-5 space-y-2">
+                <div v-for="item in booking.items" :key="item.id" class="flex justify-between gap-4 text-sm">
+                    <dt class="text-muted-foreground">{{ item.quantity }} × {{ item.ticket_type.name }}</dt>
+                    <dd class="font-medium text-foreground">{{ formatPrice(item.total) }}</dd>
+                </div>
+                <div class="flex justify-between border-t border-line pt-3 text-lg font-bold text-foreground">
+                    <dt>Total</dt>
+                    <dd>{{ formatPrice(booking.total_amount) }}</dd>
+                </div>
+            </dl>
+            <Link :href="`/events/${booking.event.id}`" class="mt-5 inline-block font-semibold text-brand-strong hover:underline">View event</Link>
+        </section>
+
+        <section v-if="cancellation" class="rounded-xl border border-line bg-card p-6 shadow-sm" aria-labelledby="cancel">
+            <h2 id="cancel" class="font-semibold text-foreground">Can't make it?</h2>
+            <p class="mt-1 text-sm text-muted-foreground">
+                You can cancel up to {{ cancellation.cutoff_hours }} hours before the event starts and get
+                {{ formatPrice(cancellation.refund_amount) }} back (the ticket price minus the platform fee). Your tickets stop working straight away.
+            </p>
+            <p v-if="cancelError" role="alert" class="mt-2 text-sm text-destructive">{{ cancelError }}</p>
+            <button
+                type="button"
+                class="mt-4 rounded-lg border border-destructive/40 px-4 py-2 font-semibold text-destructive transition hover:bg-destructive/10 disabled:opacity-50"
+                :disabled="cancelling"
+                @click="cancelBooking"
+            >
+                {{ cancelling ? 'Cancelling…' : 'Cancel booking' }}
+            </button>
+        </section>
+    </main>
 </template>

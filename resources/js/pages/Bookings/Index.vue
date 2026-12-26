@@ -71,7 +71,7 @@ const ticketSummary = (booking: BookingRow) =>
                 {{ filter === 'past' ? 'Events you booked that have already ended.' : 'Events you have booked, most recent first.' }}
                 <Link
                     :href="filter === 'past' ? '/bookings' : '/bookings?filter=past'"
-                    class="font-semibold text-brand hover:underline"
+                    class="font-semibold text-brand-strong hover:underline"
                 >
                     {{ filter === 'past' ? 'Show all bookings' : 'Show past only' }}
                 </Link>
@@ -83,7 +83,7 @@ const ticketSummary = (booking: BookingRow) =>
             class="rounded-xl border border-dashed border-line bg-card p-8 text-center"
         >
             <p class="text-muted-foreground">{{ filter === 'past' ? 'You have no past booked events.' : 'You have not booked any events yet.' }}</p>
-            <Link href="/events" class="mt-3 inline-block font-semibold text-brand hover:underline">
+            <Link href="/events" class="mt-3 inline-block font-semibold text-brand-strong hover:underline">
                 Browse events
             </Link>
         </div>
@@ -127,7 +127,7 @@ const ticketSummary = (booking: BookingRow) =>
                     <div class="shrink-0 text-left sm:text-right">
                         <p class="text-xs uppercase tracking-wide text-muted-foreground">Reference</p>
                         <p class="font-mono font-semibold text-foreground">{{ booking.reference }}</p>
-                        <p class="mt-1 font-semibold text-brand">
+                        <p class="mt-1 font-semibold text-brand-strong">
                             {{ formatPrice(booking.total_amount) }}
                         </p>
                     </div>
@@ -136,7 +136,7 @@ const ticketSummary = (booking: BookingRow) =>
                 <div class="mt-4 flex gap-3 border-t border-line pt-4">
                     <Link
                         :href="bookingShow(booking.id).url"
-                        class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover"
+                        class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground hover:bg-brand-hover"
                     >
                         View booking
                     </Link>

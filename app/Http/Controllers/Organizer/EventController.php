@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Organizer;
 
+use App\Enums\EventCategory;
 use App\Enums\EventStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreEventRequest;
@@ -10,7 +11,7 @@ use App\Models\Event;
 use App\Models\PaymentAttempt;
 use App\Models\TicketType;
 use App\Payments\BookingCancellations;
-use Illuminate\Database\Eloquent\Builder;
+use App\services\EventCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,31 +20,11 @@ use Inertia\Response;
 
 class EventController extends Controller
 {
-    /** Public catalog: published events that have not started yet, soonest first. */
-    public function index(Request $request): Response|RedirectResponse
+    public function index(Request $request, EventCatalog $catalog): Response|RedirectResponse
     {
-        $search = $request->query('search');
-        $search = is_string($search) ? mb_substr(trim($search), 0, 100) : '';
-
-        $events = Event::query()
-            ->where('status', EventStatus::Published)
-            ->where('starts_at', '>', now())
-            ->when($search !== '', function (Builder $query) use ($search) {
-                // Match % and _ literally. "!" works as the escape character on both MySQL and SQLite.
-                $term = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
-
-                $query->where(fn (Builder $query) => $query
-                    ->whereRaw("title like ? escape '!'", [$term])
-                    ->orWhereRaw("venue like ? escape '!'", [$term])
-                    ->orWhereRaw("location like ? escape '!'", [$term]));
-            })
-            ->with([
-                'ticketTypes:id,event_id,name,price,quantity,available_quantity',
-            ])
-            ->orderBy('starts_at')
-            ->orderBy('id')
-            ->paginate(12)
-            ->appends($search !== '' ? ['search' => $search] : []);
+        $filters = EventCatalog::filters($request->query());
+        $events = $catalog->search($filters)->paginate(12)
+            ->appends(array_filter($filters, fn (string $value) => $value !== ''));
 
         // An old link can point past the end once events start or are cancelled.
         if ($events->currentPage() > $events->lastPage()) {
@@ -51,23 +32,9 @@ class EventController extends Controller
         }
 
         return Inertia::render('Events/Index', [
-            'filters' => ['search' => $search],
-            'events' => $events->through(fn (Event $event) => [
-                'id' => $event->id,
-                'title' => $event->title,
-                'description' => $event->description,
-                'venue' => $event->venue,
-                'image_url' => $event->image_url,
-                'location' => $event->location,
-                'starts_at' => $event->starts_at,
-                'ends_at' => $event->ends_at,
-                'ticket_types' => $event->ticketTypes->map(fn (TicketType $ticketType) => [
-                    'id' => $ticketType->id,
-                    'name' => $ticketType->name,
-                    'price' => $ticketType->price,
-                    'available_quantity' => $ticketType->available_quantity,
-                ])->values(),
-            ]),
+            'filters' => $filters,
+            'categories' => EventCategory::options(),
+            'events' => $events->through(EventCatalog::card(...)),
         ]);
     }
 
@@ -75,7 +42,7 @@ class EventController extends Controller
     {
         $this->authorize('create', Event::class);
 
-        return Inertia::render('Organizer/Events/Create');
+        return Inertia::render('Organizer/Events/Create', ['categories' => EventCategory::options()]);
     }
 
     public function manage(Request $request): Response
@@ -84,7 +51,11 @@ class EventController extends Controller
             'events' => Event::query()
                 ->whereBelongsTo($request->user(), 'organizer')
                 ->select(['id', 'title', 'venue', 'status'])
-                ->withCount(['bookings as paid_bookings_count' => fn ($query) => $query->paid()])
+                ->withCount([
+                    'bookings as paid_bookings_count' => fn ($query) => $query->paid(),
+                    'tickets as tickets_issued_count' => fn ($query) => $query->valid(),
+                    'tickets as tickets_checked_in_count' => fn ($query) => $query->valid()->whereNotNull('checked_in_at'),
+                ])
                 ->latest('starts_at')
                 ->orderByDesc('id')
                 ->paginate(20),
@@ -130,6 +101,7 @@ class EventController extends Controller
 
         $event->load([
             'ticketTypes:id,event_id,name,price,quantity,available_quantity',
+            'organizer:id,name,organizer_bio',
         ]);
 
         $existingBooking = $request->user()?->bookings()
@@ -140,20 +112,14 @@ class EventController extends Controller
 
         return Inertia::render('Events/Show', [
             'event' => [
-                'id' => $event->id,
-                'title' => $event->title,
-                'description' => $event->description,
-                'venue' => $event->venue,
-                'image_url' => $event->image_url,
-                'location' => $event->location,
-                'starts_at' => $event->starts_at,
-                'ends_at' => $event->ends_at,
-                'ticket_types' => $event->ticketTypes->map(fn (TicketType $ticketType) => [
-                    'id' => $ticketType->id,
-                    'name' => $ticketType->name,
-                    'price' => $ticketType->price,
-                    'available_quantity' => $ticketType->available_quantity,
-                ])->values(),
+                ...EventCatalog::card($event),
+                'venue_details' => $event->venue_details,
+                'gallery_urls' => $event->gallery_urls ?? [],
+                'organizer' => [
+                    'name' => $event->organizer->name,
+                    'bio' => $event->organizer->organizer_bio,
+                    'url' => route('organizers.show', $event->organizer_id),
+                ],
             ],
             'acceptsBookings' => $event->acceptsBookings(),
             'existingBooking' => $existingBooking ? [
@@ -171,6 +137,7 @@ class EventController extends Controller
         $event->load('ticketTypes:id,event_id,name,price,quantity,available_quantity');
 
         return Inertia::render('Organizer/Events/Edit', [
+            'categories' => EventCategory::options(),
             'event' => [
                 'id' => $event->id,
                 'title' => $event->title,
@@ -178,6 +145,9 @@ class EventController extends Controller
                 'venue' => $event->venue,
                 'location' => $event->location,
                 'image_url' => $event->image_url,
+                'category' => $event->category?->value,
+                'venue_details' => $event->venue_details,
+                'gallery_urls' => $event->gallery_urls ?? [],
                 'starts_at' => $event->starts_at->format('Y-m-d\TH:i:s'),
                 'ends_at' => $event->ends_at->format('Y-m-d\TH:i:s'),
                 'status' => $event->status->value,
@@ -236,7 +206,7 @@ class EventController extends Controller
                 foreach ($ticketTypes as $data) {
                     if (isset($data['id'])) {
                         /** @var TicketType $type */
-                        $type = $event->ticketTypes()->findOrFail($data['id']);
+                        $type = $event->ticketTypes()->lockForUpdate()->findOrFail($data['id']);
                         $sold = $type->quantity - $type->available_quantity;
                         $quantity = (int) ($data['quantity'] ?? 0);
                         if ($quantity < $sold) {
@@ -246,7 +216,7 @@ class EventController extends Controller
                             'name' => $data['name'],
                             'price' => $data['price'],
                             'quantity' => $quantity,
-                            'available_quantity' => $data['available_quantity'] ?? $type->available_quantity,
+                            'available_quantity' => $quantity - $sold,
                         ]);
                     } else {
                         TicketType::create([

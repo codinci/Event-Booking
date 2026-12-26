@@ -77,6 +77,23 @@ const user = computed(() => page.props.auth.user);
                 <InputError class="mt-2" :message="errors.email" />
             </div>
 
+            <div v-if="user.role !== 'user'" class="grid gap-2">
+                <Label for="organizer_bio">About you as an organizer</Label>
+                <textarea
+                    id="organizer_bio"
+                    name="organizer_bio"
+                    rows="4"
+                    maxlength="1000"
+                    :value="(user.organizer_bio as string | null) ?? ''"
+                    class="mt-1 block w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                    aria-describedby="organizer-bio-hint"
+                />
+                <p id="organizer-bio-hint" class="text-sm text-muted-foreground">
+                    Shown publicly with your name on your organizer page once you publish an event.
+                </p>
+                <InputError class="mt-2" :message="errors.organizer_bio" />
+            </div>
+
             <!-- @chisel-email-verification -->
             <div v-if="page.props.mustVerifyEmail && !user.email_verified_at">
                 <p class="-mt-4 text-sm text-muted-foreground">

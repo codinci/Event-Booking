@@ -3,6 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import CancelEventButton from '@/components/CancelEventButton.vue';
 import OrganizerEventForm from '@/components/OrganizerEventForm.vue';
 import { index, update } from '@/routes/organizer/events';
+import type { Option } from '@/types/events';
 
 interface TicketType {
     id?: number;
@@ -13,7 +14,11 @@ interface TicketType {
 }
 
 defineProps<{
+    categories: Option[];
     event: {
+        category: string | null;
+        venue_details: string | null;
+        gallery_urls: string[];
         id: number;
         title: string;
         description: string | null;
@@ -44,7 +49,7 @@ defineProps<{
         <div class="overflow-hidden rounded-xl border border-line bg-card shadow-sm">
             <div class="h-2 bg-brand" />
             <div class="p-6">
-                <OrganizerEventForm :event="event" :action="update(event.id).url" method="put" />
+                <OrganizerEventForm :categories="categories" :event="event" :action="update(event.id).url" method="put" />
             </div>
         </div>
 

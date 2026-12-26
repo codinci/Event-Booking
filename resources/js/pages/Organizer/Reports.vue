@@ -37,7 +37,7 @@ const cards = computed(() => [
         <dl class="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <div v-for="card in cards" :key="card.label" class="rounded-xl border border-line bg-card p-5 shadow-sm">
                 <dt class="text-sm text-muted-foreground">{{ card.label }}</dt>
-                <dd class="mt-1 text-xl font-bold" :class="card.highlight ? 'text-brand' : 'text-foreground'">{{ formatCents(card.amount) }}</dd>
+                <dd class="mt-1 text-xl font-bold" :class="card.highlight ? 'text-brand-strong' : 'text-foreground'">{{ formatCents(card.amount) }}</dd>
             </div>
         </dl>
 
