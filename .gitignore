@@ -45,3 +45,9 @@ yarn-error.log
 
 #Tasks from OpenAi
 HIGH_PRIORITY_TASKS.md
+
+# Local tool output
+/.ngrok*.log
+/debug.log
+/test-results
+/playwright-report
