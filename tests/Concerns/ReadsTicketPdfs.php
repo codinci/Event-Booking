@@ -11,7 +11,7 @@ trait ReadsTicketPdfs
     protected function qrCodesIn(string $pdf): array
     {
         preg_match_all(
-            '#/Subtype /Image\s+/Width (\d+)\s+/Height (\d+)\s+/SMask.*?/Colors 3 .*?/Length (\d+)\s*>>\s*stream\r?\n#s',
+            '#/Subtype /Image\s+/Width (\d+)\s+/Height (\d+)\s+/(?:(?!endobj).)*?/Colors 3 .*?/Length (\d+)\s*>>\s*stream\r?\n#s',
             $pdf, $images, PREG_SET_ORDER | PREG_OFFSET_CAPTURE,
         );
 

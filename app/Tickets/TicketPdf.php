@@ -8,6 +8,7 @@ use BaconQrCode\Common\ErrorCorrectionLevel;
 use BaconQrCode\Renderer\GDLibRenderer;
 use BaconQrCode\Writer;
 use Dompdf\Dompdf;
+use RuntimeException;
 
 /** Tickets as a PDF, one page each. The QR codes are drawn here, never by another service. */
 class TicketPdf
@@ -53,6 +54,17 @@ class TicketPdf
     /** A PNG with the quiet zone scanners need. */
     public static function qr(string $token): string
     {
-        return (new Writer(new GDLibRenderer(600)))->writeString($token, ecLevel: ErrorCorrectionLevel::M());
+        $image = imagecreatefromstring((new Writer(new GDLibRenderer(600)))->writeString($token, ecLevel: ErrorCorrectionLevel::M()));
+
+        if ($image === false) {
+            throw new RuntimeException('The QR code could not be drawn.');
+        }
+
+        // Without transparency the PDF holds this exact image, whether or not Imagick is installed.
+        imagesavealpha($image, false);
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
     }
 }
