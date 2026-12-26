@@ -35,6 +35,12 @@ class EventPolicy
             && ($user->role === UserRole::Organizer || $user->role === UserRole::Admin);
     }
 
+    /** Scanning tickets and seeing attendance. */
+    public function checkIn(User $user, Event $event): bool
+    {
+        return $this->update($user, $event);
+    }
+
     public function publish(User $user, Event $event): bool
     {
         return $event->organizer_id === $user->id

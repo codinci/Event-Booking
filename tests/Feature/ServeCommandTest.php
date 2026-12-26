@@ -42,7 +42,8 @@ class ServeCommandTest extends TestCase
         $this->assertContains('127.0.0.1:8123', $arguments);
 
         // Run the same PHP options with a script in place of the web server.
-        $options = array_slice($arguments, 0, (int) array_search('-S', $arguments, true));
+        $beforeServer = array_slice($arguments, 0, (int) array_search('-S', $arguments, true));
+        $options = array_slice($beforeServer, max(array_keys($beforeServer, $arguments[0], true)));
         $process = new Process([...$options, '-r', 'echo ini_get("opcache.enable_cli"), "|", ini_get("opcache.file_cache");']);
         $process->mustRun();
 

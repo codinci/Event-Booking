@@ -6,11 +6,14 @@ use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Booking;
 use App\Models\TicketType;
+use App\Tickets\TicketIssuer;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 class ReleaseBookingTicketsService
 {
+    public function __construct(private readonly TicketIssuer $tickets) {}
+
     /**
      * Release tickets for a booking whose payment definitively failed.
      *
@@ -82,6 +85,7 @@ class ReleaseBookingTicketsService
             }
 
             $this->returnTickets($booking);
+            $this->tickets->invalidate($booking->id);
 
             $booking->payment_status = PaymentStatus::RefundPending;
             $booking->status = BookingStatus::Cancelled;

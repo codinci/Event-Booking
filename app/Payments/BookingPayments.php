@@ -2,6 +2,7 @@
 
 namespace App\Payments;
 
+use App\Demo\DemoMode;
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\RefundReason;
@@ -28,13 +29,13 @@ class BookingPayments
     /** @return array<string, string> Gateway key => label, for gateways usable in this environment. */
     public function gateways(): array
     {
-        if (! app()->environment('local', 'testing')) {
+        if (! DemoMode::allowsSimulatedMoney()) {
             return [];
         }
 
         $gateways = ['fake' => 'Simulated payment'];
 
-        if (collect(config()->array('payments.daraja'))->every(fn ($value) => filled($value))
+        if (! DemoMode::active() && collect(config()->array('payments.daraja'))->every(fn ($value) => filled($value))
             && str_starts_with(config('payments.daraja_callback_url') ?: config('app.url'), 'https://')) {
             $gateways['daraja'] = 'M-PESA sandbox';
         }

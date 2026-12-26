@@ -2,6 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Demo\DemoMode;
+use App\Demo\DemoWorkspace;
+use App\Models\User;
+use Database\Seeders\DemoWorkspaceSeeder;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -49,7 +53,22 @@ class HandleInertiaRequests extends Middleware
                     'isPendingOrganizer' => $user->hasRequestedOrganizerRole(),
                 ] : null,
             ],
+            'demo' => $this->demo($user),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+        ];
+    }
+
+    /** @return array{active: bool, role: string|null, minutes: int}|null Null unless this is the demo. */
+    private function demo(?User $user): ?array
+    {
+        if (! DemoMode::active()) {
+            return null;
+        }
+
+        return [
+            'active' => app(DemoWorkspace::class)->current() !== null,
+            'role' => array_search($user?->email, DemoWorkspaceSeeder::ACCOUNTS, true) ?: null,
+            'minutes' => config()->integer('demo.idle_minutes'),
         ];
     }
 }

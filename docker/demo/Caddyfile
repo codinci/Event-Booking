@@ -1,0 +1,34 @@
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+	frankenphp
+	order php_server before file_server
+}
+
+(gather) {
+	root * /app/public
+	request_body {
+		max_size 1MB
+	}
+	header -Server
+	# Vite puts a content hash in these names, so a changed file gets a new URL.
+	# Only these are compressed: compressing pages with a CSRF token would help
+	# someone guess it.
+	@assets path /build/assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	encode @assets zstd gzip
+	php_server
+}
+
+# ":8080" behind a proxy that handles HTTPS, or "https://localhost:8443" for a
+# certificate that Caddy makes itself.
+{$SERVER_NAME} {
+	import gather
+}
+
+# For the container's own health check.
+http://127.0.0.1:8081 {
+	bind 127.0.0.1
+	import gather
+}

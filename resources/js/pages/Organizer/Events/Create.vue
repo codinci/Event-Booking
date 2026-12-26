@@ -2,6 +2,9 @@
 import { Head, Link } from '@inertiajs/vue3';
 import OrganizerEventForm from '@/components/OrganizerEventForm.vue';
 import { index, store } from '@/routes/organizer/events';
+import type { Option } from '@/types/events';
+
+defineProps<{ categories: Option[] }>();
 </script>
 
 <template>
@@ -24,7 +27,7 @@ import { index, store } from '@/routes/organizer/events';
         <div class="overflow-hidden rounded-xl border border-line bg-card shadow-sm">
             <div class="h-2 bg-brand" />
             <div class="p-6">
-                <OrganizerEventForm :action="store().url" method="post" />
+                <OrganizerEventForm :categories="categories" :action="store().url" method="post" />
             </div>
         </div>
     </main>

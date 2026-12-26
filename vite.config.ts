@@ -33,6 +33,8 @@ export default defineConfig({
             command: 'php artisan wayfinder:generate-isolated',
         }),
     ]),
+    // Playwright runs tests/e2e in a browser.
+    test: { include: ['resources/js/**/*.test.ts'] },
     server: {
         host: '0.0.0.0',
         port: 5173,

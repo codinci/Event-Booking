@@ -76,7 +76,7 @@ const inputClass = 'w-full rounded-lg border border-line bg-card px-3 py-2 text-
                 :key="tab.key"
                 :href="index({ query: { status: tab.key } }).url"
                 class="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold"
-                :class="filter === tab.key ? 'bg-brand text-white' : 'hover:bg-hover'"
+                :class="filter === tab.key ? 'bg-brand text-brand-foreground' : 'hover:bg-hover'"
                 :aria-current="filter === tab.key ? 'page' : undefined"
             >
                 {{ tab.label }}
@@ -121,7 +121,7 @@ const inputClass = 'w-full rounded-lg border border-line bg-card px-3 py-2 text-
                     <button
                         v-else-if="resolving !== payout.id"
                         type="button"
-                        class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-hover"
+                        class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover"
                         @click="open(payout)"
                     >
                         Settle payout
@@ -152,7 +152,7 @@ const inputClass = 'w-full rounded-lg border border-line bg-card px-3 py-2 text-
                         <div class="flex gap-3">
                             <button
                                 type="submit"
-                                class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-hover disabled:opacity-50"
+                                class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:opacity-50"
                                 :disabled="form.processing"
                             >
                                 Save outcome

@@ -43,7 +43,8 @@ services:
       SANDBOX_MAIL_IN_DOCKER: "true"
     restart: unless-stopped
     working_dir: /var/www
-    command: php artisan queue:work database --sleep=3 --tries=3 --timeout=90
+    # Uses QUEUE_CONNECTION, so it always reads the queue that the app writes to.
+    command: php artisan queue:work --sleep=3 --tries=3 --timeout=60 --max-time=3600
     volumes:
       - ./:/var/www
       - vendor:/var/www/vendor

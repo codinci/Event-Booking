@@ -6,6 +6,14 @@ const kes = new Intl.NumberFormat('en-KE', {
 /** Amounts from the server are whole cents. */
 export const formatCents = (cents: number) => kes.format(cents / 100);
 
+/** Ticket prices, which arrive as shillings with decimals. */
+export const formatPrice = (shillings: string | number) =>
+    Number(shillings) === 0 ? 'Free' : kes.format(Number(shillings));
+
+/** For totals, where "Free" would read oddly. */
+export const formatShillings = (shillings: string | number) =>
+    kes.format(Number(shillings));
+
 export type WithdrawalLimits = {
     available: number;
     minimum: number;

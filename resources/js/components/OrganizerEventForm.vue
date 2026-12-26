@@ -1,7 +1,9 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { Link, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
+import { fromLocalInput, toLocalInput } from '@/lib/dates';
 import { index } from '@/routes/organizer/events';
+import type { Option } from '@/types/events';
 
 interface TicketType {
     id?: number;
@@ -14,7 +16,11 @@ interface TicketType {
 const props = defineProps<{
     action: string;
     method: 'post' | 'put';
+    categories: Option[];
     event?: {
+        category: string | null;
+        venue_details: string | null;
+        gallery_urls: string[];
         title: string;
         description: string | null;
         venue: string;
@@ -35,8 +41,8 @@ const steps = [
 ] as const;
 
 const stepFields: Record<number, string[]> = {
-    0: ['title', 'description', 'image_url'],
-    1: ['venue', 'location', 'starts_at', 'ends_at'],
+    0: ['title', 'description', 'category', 'image_url', 'gallery_urls'],
+    1: ['venue', 'location', 'venue_details', 'starts_at', 'ends_at'],
     2: ['ticket_types'],
 };
 
@@ -47,21 +53,19 @@ const stepError = ref<string | null>(null);
 const form = useForm({
     title: props.event?.title ?? '',
     description: props.event?.description ?? '',
+    category: props.event?.category ?? '',
+    // One address per line is easier to paste than a row of boxes.
+    gallery: (props.event?.gallery_urls ?? []).join('\n'),
+    venue_details: props.event?.venue_details ?? '',
     venue: props.event?.venue ?? '',
     location: props.event?.location ?? '',
     image_url: props.event?.image_url ?? '',
-    starts_at: props.event?.starts_at ?? '',
-    ends_at: props.event?.ends_at ?? '',
+    starts_at: props.event ? toLocalInput(new Date(props.event.starts_at)) : '',
+    ends_at: props.event ? toLocalInput(new Date(props.event.ends_at)) : '',
     ticket_types: (props.event?.ticket_types ?? [
         { name: 'General admission', price: '', quantity: '' },
     ]) as TicketType[],
 });
-
-const toLocalInput = (date: Date) => {
-    const pad = (n: number) => String(n).padStart(2, '0');
-
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
 
 // Suggest a 2-hour event once a start time is chosen, so organizers only adjust if needed.
 watch(
@@ -106,6 +110,8 @@ const removeTicketType = (position: number) => {
 };
 
 const errorFor = (name: string) => (form.errors as Record<string, string | undefined>)[name];
+
+const galleryError = computed(() => Object.entries(form.errors as Record<string, string>).find(([key]) => key.startsWith('gallery_urls'))?.[1]);
 
 const stepHasErrors = (step: number) =>
     Object.keys(form.errors).some((key) => stepFields[step].some((field) => key === field || key.startsWith(`${field}.`)));
@@ -182,7 +188,12 @@ const submit = () => {
     }
 
     stepError.value = null;
-    form.submit(props.method, props.action, {
+    form.transform(({ gallery, ...data }) => ({
+        ...data,
+        starts_at: fromLocalInput(data.starts_at, props.event?.starts_at),
+        ends_at: fromLocalInput(data.ends_at, props.event?.ends_at),
+        gallery_urls: gallery.split('\n').map((url) => url.trim()).filter(Boolean),
+    })).submit(props.method, props.action, {
         preserveScroll: true,
         onError: () => {
             const failing = steps.findIndex((_, i) => stepHasErrors(i));
@@ -216,7 +227,7 @@ const inputClass =
                     <span class="flex items-center gap-2 text-sm font-semibold" :class="i === currentStep ? 'text-foreground' : 'text-muted-foreground'">
                         <span
                             class="flex size-5 items-center justify-center rounded-full text-xs"
-                            :class="i === currentStep ? 'bg-brand text-white' : stepHasErrors(i) ? 'bg-destructive text-white' : 'bg-muted text-muted-foreground'"
+                            :class="i === currentStep ? 'bg-brand text-brand-foreground' : stepHasErrors(i) ? 'bg-destructive text-white' : 'bg-muted text-muted-foreground'"
                         >
                             {{ i + 1 }}
                         </span>
@@ -245,11 +256,30 @@ const inputClass =
             </div>
 
             <div class="grid gap-1.5">
+                <label for="category" class="text-sm font-medium text-foreground">
+                    Category <span class="font-normal text-muted-foreground">(optional, helps people find it)</span>
+                </label>
+                <select id="category" v-model="form.category" :class="inputClass">
+                    <option value="">No category</option>
+                    <option v-for="category in categories" :key="category.value" :value="category.value">{{ category.label }}</option>
+                </select>
+                <p v-if="errorFor('category')" role="alert" class="text-sm text-destructive">{{ errorFor('category') }}</p>
+            </div>
+
+            <div class="grid gap-1.5">
                 <label for="image_url" class="text-sm font-medium text-foreground">
                     Cover image URL <span class="font-normal text-muted-foreground">(optional, https)</span>
                 </label>
                 <input id="image_url" v-model="form.image_url" type="url" placeholder="https://" :aria-invalid="Boolean(errorFor('image_url'))" :class="inputClass" />
                 <p v-if="errorFor('image_url')" role="alert" class="text-sm text-destructive">{{ errorFor('image_url') }}</p>
+            </div>
+
+            <div class="grid gap-1.5">
+                <label for="gallery" class="text-sm font-medium text-foreground">
+                    More photos <span class="font-normal text-muted-foreground">(optional, up to 6 https addresses, one per line)</span>
+                </label>
+                <textarea id="gallery" v-model="form.gallery" rows="3" placeholder="https://" :aria-invalid="Boolean(galleryError)" :class="inputClass" />
+                <p v-if="galleryError" role="alert" class="text-sm text-destructive">{{ galleryError }}</p>
             </div>
         </section>
 
@@ -281,6 +311,14 @@ const inputClass =
                     <input id="location" v-model="form.location" type="text" placeholder="e.g. Nairobi" :aria-invalid="Boolean(errorFor('location'))" :class="inputClass" />
                     <p v-if="errorFor('location')" role="alert" class="text-sm text-destructive">{{ errorFor('location') }}</p>
                 </div>
+            </div>
+
+            <div class="grid gap-1.5">
+                <label for="venue_details" class="text-sm font-medium text-foreground">
+                    Getting there <span class="font-normal text-muted-foreground">(optional)</span>
+                </label>
+                <textarea id="venue_details" v-model="form.venue_details" rows="3" maxlength="1000" placeholder="Parking, public transport, step-free access" :class="inputClass" />
+                <p v-if="errorFor('venue_details')" role="alert" class="text-sm text-destructive">{{ errorFor('venue_details') }}</p>
             </div>
         </section>
 
@@ -324,7 +362,7 @@ const inputClass =
             <p v-if="errorFor('ticket_types')" role="alert" class="text-sm text-destructive">{{ errorFor('ticket_types') }}</p>
 
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <button type="button" class="rounded-lg border border-brand px-4 py-2 text-sm font-semibold text-brand transition hover:bg-brand/10" @click="addTicketType">
+                <button type="button" class="rounded-lg border border-brand px-4 py-2 text-sm font-semibold text-brand-strong transition hover:bg-brand/10" @click="addTicketType">
                     + Add another ticket type
                 </button>
                 <p class="text-sm text-muted-foreground">
@@ -357,7 +395,7 @@ const inputClass =
                 >
                     Skip to tickets
                 </button>
-                <button type="submit" :disabled="form.processing" class="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-hover disabled:opacity-50">
+                <button type="submit" :disabled="form.processing" class="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground shadow-sm transition hover:bg-brand-hover disabled:opacity-50">
                     <template v-if="currentStep < steps.length - 1">Next</template>
                     <template v-else>{{ form.processing ? 'Saving…' : method === 'post' ? 'Create event' : 'Save changes' }}</template>
                 </button>

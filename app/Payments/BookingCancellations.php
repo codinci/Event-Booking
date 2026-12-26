@@ -20,12 +20,13 @@ class BookingCancellations
         private readonly RefundRequests $refunds,
     ) {}
 
-    /** Whether the customer may still cancel this booking themselves. */
+    /** Whether the customer may still cancel this booking themselves. Once anyone is inside, it has been used. */
     public function customerCanCancel(Booking $booking): bool
     {
         return $booking->status === BookingStatus::Confirmed
             && $booking->payment_status === PaymentStatus::Paid
             && $booking->event->starts_at->isAfter(now()->addHours(config('payments.cancellation_cutoff_hours')))
+            && $booking->tickets()->whereNotNull('checked_in_at')->doesntExist()
             && $this->successfulPayment($booking) !== null;
     }
 

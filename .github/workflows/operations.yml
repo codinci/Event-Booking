@@ -1,0 +1,73 @@
+name: operations
+
+# Builds the demo image and proves that a backup can be restored. Slower than the
+# normal checks, so pull requests only run it when they touch these files.
+on:
+  pull_request:
+    paths:
+      - docker/demo/**
+      - scripts/**
+      - app/Demo/**
+      - config/**
+      - database/**
+      - composer.lock
+      - package-lock.json
+      - .github/workflows/operations.yml
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    name: demo image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose -f docker/demo/compose.yml up --build --detach --wait
+      - run: scripts/demo-smoke.sh https://localhost:8443
+        env:
+          INSECURE: 1
+      - name: Refuses to start with a real credential
+        run: |
+          if docker run --rm -e DARAJA_CONSUMER_KEY=not-empty gather-demo:local; then exit 1; fi
+      - if: failure()
+        run: docker compose -f docker/demo/compose.yml logs
+
+  backup:
+    name: backup and restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+      - run: |
+          composer install --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          scripts/test-backup.sh
+
+  audit:
+    name: known vulnerabilities
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: composer audit --locked
+      # What visitors get. Build tools are reported too, but don't fail the job.
+      - run: npm audit --omit=dev
+      - run: npm audit || true

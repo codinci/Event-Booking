@@ -1,0 +1,38 @@
+name: Set up Gather
+description: PHP and Node with their dependencies, from the caches that the ci job saves.
+
+inputs:
+  php-version:
+    required: true
+  node-version:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+      with:
+        php-version: ${{ inputs.php-version }}
+        tools: composer:v2
+        coverage: none
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: vendor
+        key: vendor-${{ runner.os }}-${{ runner.arch }}-php${{ inputs.php-version }}-${{ hashFiles('composer.json', 'composer.lock') }}
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: node-modules
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-node${{ inputs.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
+    - shell: bash
+      run: |
+        composer install --no-progress
+        cp .env.example .env
+        php artisan key:generate
+    - shell: bash
+      if: steps.node-modules.outputs.cache-hit != 'true'
+      run: npm ci --no-audit --no-fund

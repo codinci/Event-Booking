@@ -4,16 +4,17 @@ namespace App\Http\Controllers\Organizer;
 
 use App\Enums\WithdrawalStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ReportRequest;
 use App\Models\PayoutDestination;
 use App\Models\PhoneVerification;
 use App\Models\Withdrawal;
-use App\Payments\LedgerFilter;
 use App\Payments\OrganizerWallet;
 use App\Payments\PayoutManager;
 use App\Payments\PayoutPhone;
 use App\Payments\PhoneNumber;
 use App\Payments\RevenueLedger;
 use App\Payments\WithdrawalPayouts;
+use App\Reports\Trends;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,8 +26,10 @@ use stdClass;
 /** The signed-in organizer's own wallet. Every query is scoped to them. */
 class WalletController extends Controller
 {
-    public function index(Request $request, OrganizerWallet $wallet, RevenueLedger $ledger, PayoutManager $gateways): Response
+    public function index(ReportRequest $request, OrganizerWallet $wallet, RevenueLedger $ledger, PayoutManager $gateways, Trends $trends): Response
     {
+        $status = $request->query('status');
+        $status = is_string($status) && isset(ReportController::STATES[$status]) ? $status : null;
         $organizer = $request->user();
         $destination = PayoutDestination::where('user_id', $organizer->id)->first();
         $verification = PhoneVerification::where('user_id', $organizer->id)
@@ -34,6 +37,12 @@ class WalletController extends Controller
 
         return Inertia::render('Organizer/Wallet', [
             'balance' => $wallet->balance($organizer->id),
+            'filters' => [...$request->dates(), 'status' => $status],
+            'statuses' => ReportController::STATES,
+            'trends' => Inertia::defer(fn () => [
+                'earnings' => $trends->monthlyEarnings($organizer->id),
+                'withdrawals' => $trends->monthlyWithdrawals($organizer->id),
+            ]),
             'destination' => $destination ? [
                 'phone' => PhoneNumber::mask($destination->phone),
                 'verified_at' => $destination->verified_at,
@@ -66,7 +75,8 @@ class WalletController extends Controller
                     'created_at' => $withdrawal->created_at,
                     'completed_at' => $withdrawal->completed_at,
                 ]),
-            'transactions' => $ledger->lines(new LedgerFilter($organizer->id), includeLate: false)
+            'transactions' => $ledger->lines($request->filter($organizer->id), includeLate: false)
+                ->when($status, fn ($query, string $state) => $query->where('state', $state))
                 ->orderByDesc('paid_at')->orderByDesc('id')
                 ->paginate(15, pageName: 'transactions')->withQueryString()
                 ->through(fn (stdClass $line) => [

@@ -1,0 +1,28 @@
+# The demo over HTTPS on this computer:
+#   docker compose -f docker/demo/compose.yml up --build --wait
+#   https://localhost:8443  (the certificate is self-made, so the browser warns once)
+name: gather-demo
+
+services:
+  demo:
+    image: gather-demo:${DEMO_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: docker/demo/Dockerfile
+    environment:
+      APP_URL: https://localhost:${DEMO_PORT:-8443}
+      SERVER_NAME: https://localhost:8443
+      SESSION_SECURE_COOKIE: "true"
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-8443}:8443"
+    # Nothing survives a restart, and nothing can be written outside these.
+    read_only: true
+    tmpfs:
+      - /app/storage:uid=10001,mode=0700,size=512m
+      - /app/bootstrap/cache:uid=10001,mode=0700,size=16m
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    pids_limit: 256
+    restart: unless-stopped

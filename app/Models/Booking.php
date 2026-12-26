@@ -97,6 +97,12 @@ class Booking extends Model
         return $query->where('status', BookingStatus::Confirmed)->where('payment_status', PaymentStatus::Paid);
     }
 
+    /** @return HasMany<Ticket, $this> */
+    public function tickets(): HasMany
+    {
+        return $this->hasMany(Ticket::class);
+    }
+
     /** @return HasMany<PaymentAttempt, $this> */
     public function paymentAttempts(): HasMany
     {

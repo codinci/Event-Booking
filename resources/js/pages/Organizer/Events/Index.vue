@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import CancelEventButton from '@/components/CancelEventButton.vue';
-import { create, edit, publish } from '@/routes/organizer/events';
+import { checkIn, create, edit, publish } from '@/routes/organizer/events';
 import { ref } from 'vue';
 
 defineProps<{
     events: {
-        data: { id: number; title: string; venue: string; status: string; paid_bookings_count: number }[];
+        data: { id: number; title: string; venue: string; status: string; paid_bookings_count: number; tickets_issued_count: number; tickets_checked_in_count: number }[];
         prev_page_url: string | null;
         next_page_url: string | null;
     };
@@ -35,7 +35,7 @@ const publishEvent = (eventId: number) => {
             </div>
             <Link
                 :href="create().url"
-                class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-hover"
+                class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground shadow-sm transition hover:bg-brand-hover"
             >
                 Create event
             </Link>
@@ -54,7 +54,7 @@ const publishEvent = (eventId: number) => {
                             class="rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
                             :class="
                                 event.status === 'published'
-                                    ? 'bg-brand/10 text-brand'
+                                    ? 'bg-brand/10 text-brand-strong'
                                     : 'bg-muted text-muted-foreground'
                             "
                         >
@@ -63,6 +63,7 @@ const publishEvent = (eventId: number) => {
                     </div>
                     <p class="mt-1 text-sm text-muted-foreground">
                         {{ event.venue }} · {{ event.paid_bookings_count }} paid bookings
+                        <template v-if="event.tickets_issued_count"> · {{ event.tickets_checked_in_count }} of {{ event.tickets_issued_count }} checked in</template>
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -73,12 +74,20 @@ const publishEvent = (eventId: number) => {
                     >
                         Edit
                     </Link>
+                    <Link
+                        v-if="event.tickets_issued_count && event.status !== 'cancelled'"
+                        :href="checkIn(event.id).url"
+                        class="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-hover"
+                        :aria-label="`Check-in: ${event.title}`"
+                    >
+                        Check-in
+                    </Link>
                     <button
                         v-if="event.status === 'draft'"
                         type="button"
                         @click="publishEvent(event.id)"
                         :disabled="publishingId === event.id"
-                        class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-hover disabled:opacity-50"
+                        class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:opacity-50"
                     >
                         {{ publishingId === event.id ? 'Publishing...' : 'Publish' }}
                     </button>
@@ -88,7 +97,7 @@ const publishEvent = (eventId: number) => {
         </ul>
         <div v-else class="rounded-xl border border-dashed border-line bg-card px-6 py-12 text-center">
             <p class="text-foreground">You haven't created any events yet.</p>
-            <Link :href="create().url" class="mt-3 inline-block font-semibold text-brand hover:underline">
+            <Link :href="create().url" class="mt-3 inline-block font-semibold text-brand-strong hover:underline">
                 Create your first event
             </Link>
         </div>

@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\EventCategory;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreEventRequest extends FormRequest
 {
@@ -13,7 +15,7 @@ class StoreEventRequest extends FormRequest
         return $user && ($user->isOrganizer() || $user->isAdmin());
     }
 
-    /** @return array<string, list<string>> */
+    /** @return array<string, list<mixed>> */
     public function rules(): array
     {
         return [
@@ -38,6 +40,27 @@ class StoreEventRequest extends FormRequest
             ],
             'image_url' => [
                 'nullable',
+                'url',
+                'starts_with:https://',
+                'max:255',
+            ],
+            'category' => [
+                'nullable',
+                Rule::enum(EventCategory::class),
+            ],
+            'venue_details' => [
+                'nullable',
+                'string',
+                'max:1000',
+            ],
+            'gallery_urls' => [
+                'nullable',
+                'array',
+                'max:6',
+            ],
+            'gallery_urls.*' => [
+                'required',
+                'distinct',
                 'url',
                 'starts_with:https://',
                 'max:255',

@@ -51,7 +51,7 @@ const rejectRequest = (userId: number) => {
                         type="button"
                         @click="approveRequest(request.id)"
                         :disabled="processing !== null"
-                        class="rounded-md bg-green-600 px-3 py-1 text-sm text-white hover:bg-green-700 disabled:opacity-50"
+                        class="rounded-md bg-green-700 px-3 py-1 text-sm text-white hover:bg-green-800 disabled:opacity-50"
                     >
                         {{ processing === request.id ? 'Processing...' : 'Approve' }}
                     </button>

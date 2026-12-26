@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
+import CheckoutSteps from '@/components/CheckoutSteps.vue';
+import { formatMinute } from '@/lib/dates';
+import { formatPrice, formatShillings } from '@/lib/money';
+import { store } from '@/routes/bookings';
 
 interface TicketType {
     id: number;
@@ -9,22 +13,20 @@ interface TicketType {
     available_quantity: number;
 }
 
-interface Event {
-    id: number;
-    title: string;
-    venue: string | null;
-    starts_at: string;
-    ends_at: string;
-    ticket_types: TicketType[];
-}
-
 interface BookingItem {
     ticket_type_id: number;
     quantity: number;
 }
 
 const props = defineProps<{
-    event: Event;
+    event: {
+        id: number;
+        title: string;
+        venue: string | null;
+        starts_at: string;
+        ends_at: string;
+        ticket_types: TicketType[];
+    };
     pendingItems: BookingItem[];
 }>();
 
@@ -39,316 +41,99 @@ const form = useForm<{ items: BookingItem[] }>({
     })),
 });
 
-const selectedItems = computed(() =>
-    form.items.filter((item) => item.quantity > 0),
-);
-
-const total = computed(() =>
-    selectedItems.value.reduce((sum, item) => {
-        const ticket = props.event.ticket_types.find(
-            (ticket) => ticket.id === item.ticket_type_id,
-        );
-
-        if (!ticket) {
-            return sum;
-        }
-
-        return sum + Number(ticket.price) * item.quantity;
-    }, 0),
-);
-
-const hasSelection = computed(() => selectedItems.value.length > 0);
-
-const getQuantity = (ticketId: number) => {
-    return (
-        form.items.find((item) => item.ticket_type_id === ticketId)
-            ?.quantity ?? 0
-    );
-};
+const quantityOf = (ticket: TicketType) =>
+    form.items.find((item) => item.ticket_type_id === ticket.id)?.quantity ?? 0;
 
 const setQuantity = (ticket: TicketType, quantity: number) => {
-    const item = form.items.find(
-        (item) => item.ticket_type_id === ticket.id,
-    );
+    const item = form.items.find((item) => item.ticket_type_id === ticket.id);
 
-    if (!item) {
-        return;
+    if (item) {
+        item.quantity = Math.max(0, Math.min(quantity, ticket.available_quantity));
     }
-
-    item.quantity = Math.max(
-        0,
-        Math.min(quantity, ticket.available_quantity),
-    );
 };
 
-const increment = (ticket: TicketType) => {
-    setQuantity(ticket, getQuantity(ticket.id) + 1);
-};
+const selected = computed(() =>
+    props.event.ticket_types
+        .map((ticket) => ({ ticket, quantity: quantityOf(ticket) }))
+        .filter((line) => line.quantity > 0),
+);
+const total = computed(() =>
+    selected.value.reduce((sum, { ticket, quantity }) => sum + Number(ticket.price) * quantity, 0),
+);
 
-const decrement = (ticket: TicketType) => {
-    setQuantity(ticket, getQuantity(ticket.id) - 1);
-};
-
-const formatDate = (date: string) => {
-    return new Intl.DateTimeFormat('en-KE', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-    }).format(new Date(date));
-};
-
-const formatPrice = (price: string | number) => {
-    return new Intl.NumberFormat('en-KE', {
-        style: 'currency',
-        currency: 'KES',
-    }).format(Number(price));
-};
-
-
-
-const submit = () => {
-    const items = selectedItems.value.map((item) => ({
-        ticket_type_id: item.ticket_type_id,
-        quantity: item.quantity,
-    }));
-
+const submit = () =>
     form
-        .transform((data) => ({
-            ...data,
-            items,
-        }))
-        .post(`/events/${props.event.id}/bookings`, {
-            preserveScroll: true,
+        .transform((data) => ({ items: data.items.filter((item) => item.quantity > 0) }))
+        .post(store(props.event.id).url, { preserveScroll: true });
 
-            onSuccess: () => {
-                console.log('Booking request completed successfully.');
-            },
-
-            onError: (errors) => {
-                console.error('Booking validation failed:', errors);
-            },
-        });
-};
-
+const stepClass =
+    'flex size-11 items-center justify-center rounded-lg border border-line bg-card text-lg font-semibold text-foreground transition hover:border-brand hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40';
 </script>
+
 <template>
-    <div
-        class="min-h-screen bg-orange-50 text-stone-900 dark:bg-[#1c1917] dark:text-white"
-    >
-        <header
-            class="bg-orange-500 px-4 py-8 text-white dark:bg-[#2d2926]"
-        >
-            <div class="mx-auto max-w-5xl">
-                <Link
-                    :href="`/events/${event.id}`"
-                    class="text-sm text-orange-100 transition hover:text-white dark:text-orange-300"
-                >
-                    ← Back to event
-                </Link>
-
-                <h1 class="mt-5 text-3xl font-bold">
-                    Book {{ event.title }}
-                </h1>
-
-                <p class="mt-2 text-orange-100 dark:text-orange-200">
-                    {{ formatDate(event.starts_at) }}
-
-                    <span v-if="event.venue">
-                        · {{ event.venue }}
-                    </span>
-                </p>
-            </div>
+    <Head :title="`Book ${event.title}`" />
+    <main id="content" class="mx-auto w-full max-w-5xl space-y-6 px-4 py-6">
+        <header>
+            <Link :href="`/events/${event.id}`" class="text-sm font-semibold text-brand-strong hover:underline">← Back to event</Link>
+            <h1 class="mt-2 text-2xl font-bold text-foreground sm:text-3xl">Book {{ event.title }}</h1>
+            <p class="mt-1 text-muted-foreground">{{ formatMinute(event.starts_at) }}<template v-if="event.venue"> · {{ event.venue }}</template></p>
         </header>
 
-        <main class="mx-auto max-w-5xl px-4 py-8">
-            <div class="grid gap-6 lg:grid-cols-3">
-                <section class="lg:col-span-2">
-                    <div
-                        class="rounded-xl border border-orange-100 bg-white p-6 shadow-sm dark:border-stone-700 dark:bg-[#292524]"
+        <CheckoutSteps :current="1" />
+
+        <form class="grid gap-6 lg:grid-cols-3" @submit.prevent="submit">
+            <section class="rounded-xl border border-line bg-card p-5 shadow-sm sm:p-6 lg:col-span-2" aria-labelledby="choose">
+                <h2 id="choose" class="text-xl font-bold text-foreground">Choose your tickets</h2>
+                <ul class="mt-5 space-y-3">
+                    <li
+                        v-for="ticket in event.ticket_types"
+                        :key="ticket.id"
+                        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-lg border border-line p-4"
                     >
-                        <h2
-                            class="text-xl font-bold text-stone-900 dark:text-white"
-                        >
-                            Select tickets
-                        </h2>
-
-                        <div class="mt-6 space-y-4">
-                            <div
-                                v-for="ticket in event.ticket_types"
-                                :key="ticket.id"
-                                class="flex flex-col gap-4 rounded-lg border border-orange-100 bg-orange-50/50 p-4 transition hover:border-orange-300 sm:flex-row sm:items-center sm:justify-between dark:border-stone-700 dark:bg-[#1c1917] dark:hover:border-orange-500/50"
-                            >
-                                <div>
-                                    <h3
-                                        class="font-semibold text-stone-900 dark:text-white"
-                                    >
-                                        {{ ticket.name }}
-                                    </h3>
-
-                                    <p
-                                        class="mt-1 font-medium text-orange-600 dark:text-orange-400"
-                                    >
-                                        {{ formatPrice(ticket.price) }}
-                                    </p>
-
-                                    <p
-                                        class="mt-1 text-sm text-stone-500 dark:text-stone-400"
-                                    >
-                                        {{ ticket.available_quantity }}
-                                        available
-                                    </p>
-                                </div>
-
-                                <!-- Quantity controls -->
-                                <div
-                                    v-if="ticket.available_quantity > 0"
-                                    class="flex items-center gap-3"
-                                >
-                                    <!-- Decrement -->
-                                    <button
-                                        type="button"
-                                        class="flex h-10 w-10 items-center justify-center rounded-lg border border-stone-300 bg-white text-lg font-semibold text-stone-700 transition hover:border-orange-400 hover:bg-orange-50 hover:text-orange-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-200 dark:hover:border-orange-500 dark:hover:bg-stone-700 dark:hover:text-orange-400"
-                                        :disabled="
-                                            getQuantity(ticket.id) <= 0
-                                        "
-                                        @click="decrement(ticket)"
-                                    >
-                                        −
-                                    </button>
-
-                                    <!-- Quantity -->
-                                    <span
-                                        class="flex h-10 w-8 items-center justify-center font-semibold text-stone-900 dark:text-white"
-                                    >
-                                        {{ getQuantity(ticket.id) }}
-                                    </span>
-
-                                    <!-- Increment -->
-                                    <button
-                                        type="button"
-                                        class="flex h-10 w-10 items-center justify-center rounded-lg border border-stone-300 bg-white text-lg font-semibold text-stone-700 transition hover:border-orange-400 hover:bg-orange-50 hover:text-orange-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-200 dark:hover:border-orange-500 dark:hover:bg-stone-700 dark:hover:text-orange-400"
-                                        :disabled="
-                                            getQuantity(ticket.id) >=
-                                            ticket.available_quantity
-                                        "
-                                        @click="increment(ticket)"
-                                    >
-                                        +
-                                    </button>
-                                </div>
-
-                                <!-- Sold out -->
-                                <span
-                                    v-else
-                                    class="rounded-full bg-stone-100 px-3 py-1 text-sm text-stone-500 dark:bg-stone-700 dark:text-stone-400"
-                                >
-                                    Sold out
-                                </span>
-                            </div>
+                        <div>
+                            <h3 :id="`ticket-${ticket.id}`" class="font-semibold text-foreground">{{ ticket.name }}</h3>
+                            <p class="mt-1 font-medium text-brand-strong">{{ formatPrice(ticket.price) }}</p>
+                            <p class="mt-1 text-sm text-muted-foreground">{{ ticket.available_quantity }} available</p>
                         </div>
-
-                        <!-- Validation error -->
-                        <div
-                            v-if="form.errors.items"
-                            class="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
-                        >
-                            {{ form.errors.items }}
+                        <div v-if="ticket.available_quantity > 0" class="flex items-center gap-2" role="group" :aria-labelledby="`ticket-${ticket.id}`">
+                            <button type="button" :class="stepClass" :aria-label="`One fewer ${ticket.name} ticket`" :disabled="quantityOf(ticket) <= 0" @click="setQuantity(ticket, quantityOf(ticket) - 1)">−</button>
+                            <output class="w-8 text-center font-semibold text-foreground tabular-nums" aria-live="polite">{{ quantityOf(ticket) }}</output>
+                            <button type="button" :class="stepClass" :aria-label="`One more ${ticket.name} ticket`" :disabled="quantityOf(ticket) >= ticket.available_quantity" @click="setQuantity(ticket, quantityOf(ticket) + 1)">+</button>
                         </div>
-                    </div>
-                </section>
+                        <span v-else class="rounded-full bg-muted px-3 py-1 text-sm text-muted-foreground">Sold out</span>
+                    </li>
+                </ul>
+            </section>
 
-                <!-- Booking summary -->
-                <aside>
-                    <div
-                        class="sticky top-6 rounded-xl border border-orange-100 bg-white p-6 shadow-sm dark:border-stone-700 dark:bg-[#292524]"
+            <aside>
+                <div class="sticky top-6 rounded-xl border border-line bg-card p-5 shadow-sm sm:p-6">
+                    <h2 class="text-xl font-bold text-foreground">Your order</h2>
+                    <dl v-if="selected.length" class="mt-5 space-y-3">
+                        <div v-for="{ ticket, quantity } in selected" :key="ticket.id" class="flex justify-between gap-4 text-sm">
+                            <dt class="text-muted-foreground">{{ ticket.name }} × {{ quantity }}</dt>
+                            <dd class="font-medium text-foreground">{{ formatShillings(Number(ticket.price) * quantity) }}</dd>
+                        </div>
+                        <div class="flex justify-between border-t border-line pt-4 text-lg font-bold text-foreground">
+                            <dt>Total</dt>
+                            <dd>{{ formatShillings(total) }}</dd>
+                        </div>
+                    </dl>
+                    <p v-else class="mt-4 text-sm text-muted-foreground">Add at least one ticket to continue.</p>
+
+                    <p v-if="form.errors.items" role="alert" class="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground">
+                        {{ form.errors.items }}
+                    </p>
+
+                    <button
+                        type="submit"
+                        class="mt-6 w-full rounded-lg bg-brand px-4 py-3 font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+                        :disabled="!selected.length || form.processing"
                     >
-                        <h2
-                            class="text-xl font-bold text-stone-900 dark:text-white"
-                        >
-                            Booking summary
-                        </h2>
-
-                        <div
-                            v-if="selectedItems.length"
-                            class="mt-5 space-y-3"
-                        >
-                            <div
-                                v-for="item in selectedItems"
-                                :key="item.ticket_type_id"
-                                class="flex justify-between gap-4 text-sm"
-                            >
-                                <span
-                                    class="text-stone-600 dark:text-stone-400"
-                                >
-                                    {{
-                                        event.ticket_types.find(
-                                            (ticket) =>
-                                                ticket.id ===
-                                                item.ticket_type_id,
-                                        )?.name
-                                    }}
-                                    × {{ item.quantity }}
-                                </span>
-
-                                <span
-                                    class="font-medium text-stone-900 dark:text-stone-200"
-                                >
-                                    {{
-                                        formatPrice(
-                                            Number(
-                                                event.ticket_types.find(
-                                                    (ticket) =>
-                                                        ticket.id ===
-                                                        item.ticket_type_id,
-                                                )?.price ?? 0,
-                                            ) * item.quantity,
-                                        )
-                                    }}
-                                </span>
-                            </div>
-
-                            <div
-                                class="border-t border-stone-200 pt-4 dark:border-stone-700"
-                            >
-                                <div
-                                    class="flex justify-between text-lg font-bold"
-                                >
-                                    <span
-                                        class="text-stone-900 dark:text-white"
-                                    >
-                                        Total
-                                    </span>
-
-                                    <span
-                                        class="text-orange-600 dark:text-orange-400"
-                                    >
-                                        {{ formatPrice(total) }}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <p
-                            v-else
-                            class="mt-5 text-sm text-stone-500 dark:text-stone-400"
-                        >
-                            Select at least one ticket to continue.
-                        </p>
-
-                        <button
-                            type="button"
-                            class="mt-6 w-full rounded-lg bg-orange-500 px-4 py-3 font-semibold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
-                            :disabled="!hasSelection || form.processing"
-                            @click="submit"
-                        >
-                            {{
-                                form.processing
-                                    ? 'Creating booking...'
-                                    : 'Confirm booking'
-                            }}
-                        </button>
-                    </div>
-                </aside>
-            </div>
-        </main>
-    </div>
+                        {{ form.processing ? 'Reserving your tickets…' : 'Confirm booking' }}
+                    </button>
+                    <p class="mt-3 text-xs text-muted-foreground">Your tickets are held for a few minutes while you pay.</p>
+                </div>
+            </aside>
+        </form>
+    </main>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { CalendarDays, ChartColumn, CirclePlus, HandCoins, LayoutGrid, Ticket, Undo2, Wallet } from '@lucide/vue';
+import { Activity, CalendarDays, ChartColumn, CirclePlus, HandCoins, LayoutGrid, Ticket, Undo2, Wallet } from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
@@ -20,6 +20,7 @@ import { dashboard as adminDashboard } from '@/routes/admin';
 import { index as commissionIndex } from '@/routes/admin/commission';
 import { index as payoutsIndex } from '@/routes/admin/payouts';
 import { index as refundsIndex } from '@/routes/admin/refunds';
+import { index as systemIndex } from '@/routes/admin/system';
 import { create as createEvent, index as eventsIndex } from '@/routes/organizer/events';
 import { index as reportsIndex } from '@/routes/organizer/reports';
 import { index as walletIndex } from '@/routes/organizer/wallet';
@@ -38,6 +39,7 @@ const mainNavItems = computed<NavItem[]>(() => {
             { title: 'Refunds', href: refundsIndex(), icon: Undo2 },
             { title: 'Payouts', href: payoutsIndex(), icon: HandCoins },
             { title: 'Commission', href: commissionIndex(), icon: ChartColumn },
+            { title: 'System', href: systemIndex(), icon: Activity },
             // Admins can run their own events and are paid for them like anyone else.
             { title: 'My events', href: eventsIndex(), icon: CalendarDays },
             { title: 'My wallet', href: walletIndex(), icon: Wallet },

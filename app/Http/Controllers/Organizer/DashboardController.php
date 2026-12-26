@@ -5,18 +5,20 @@ namespace App\Http\Controllers\Organizer;
 use App\Enums\EventStatus;
 use App\Enums\RefundStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Booking;
 use App\Models\Event;
 use App\Models\Refund;
 use App\Payments\LedgerFilter;
 use App\Payments\OrganizerWallet;
 use App\Payments\RevenueLedger;
+use App\Reports\Trends;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function index(Request $request, RevenueLedger $ledger, OrganizerWallet $wallet): Response
+    public function index(Request $request, RevenueLedger $ledger, OrganizerWallet $wallet, Trends $trends): Response
     {
         $user = $request->user();
 
@@ -38,14 +40,10 @@ class DashboardController extends Controller
             ->whereIn('status', RefundStatus::unresolved())
             ->count();
 
-        $recentBookings = Event::query()
-            ->where('organizer_id', $user->id)
-            ->with(['bookings' => fn ($q) => $q->latest()->limit(5)])
-            ->get()
-            ->flatMap(fn (Event $e) => $e->bookings)
-            ->sortByDesc('created_at')
-            ->take(5)
-            ->values();
+        $recentBookings = Booking::query()
+            ->whereHas('event', fn ($q) => $q->where('organizer_id', $user->id))
+            ->with(['user:id,name', 'event:id,title'])
+            ->latest()->latest('id')->limit(5)->get();
 
         $events = [];
         foreach ($upcomingEvents as $event) {
@@ -82,6 +80,10 @@ class DashboardController extends Controller
             'availableBalance' => $wallet->balance($user->id)['available'] / 100,
             'pendingRefunds' => $pendingRefunds,
             'recentBookings' => $bookings,
+            'charts' => Inertia::defer(fn () => [
+                'earnings' => $trends->weeklyEarnings($user->id),
+                'attendance' => $trends->attendance($user->id),
+            ]),
         ]);
     }
 }

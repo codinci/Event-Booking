@@ -1,13 +1,23 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3'
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import EventCard from '@/components/EventCard.vue';
 import TopBar from '@/components/TopBar.vue';
+import { formatMinute } from '@/lib/dates';
+import { eventCardImage } from '@/lib/eventImage';
+import type { EventCardData } from '@/types/events';
+import { computed } from 'vue';
 
 import { dashboard, login } from '@/routes'
 
 /* @chisel-registration */
 import { register } from '@/routes'
 /* @end-chisel-registration */
+
+const props = defineProps<{ featuredEvents: EventCardData[] }>();
+
+const next = computed(() => props.featuredEvents[0]);
+const more = computed(() => props.featuredEvents.slice(1));
 </script>
 
 <template>
@@ -18,7 +28,7 @@ import { register } from '@/routes'
         <TopBar />
 
         <!-- Hero -->
-        <main>
+        <main id="content">
             <section class="relative overflow-hidden">
                 <!-- Decorative shapes -->
                 <div
@@ -30,12 +40,12 @@ import { register } from '@/routes'
                 ></div>
 
                 <div
-                    class="relative mx-auto grid max-w-7xl items-center gap-14 px-6 py-20 lg:grid-cols-2 lg:px-8 lg:py-28"
+                    class="relative mx-auto grid max-w-7xl items-center gap-14 px-6 py-14 lg:grid-cols-2 lg:px-8 lg:py-20"
                 >
                     <!-- Hero copy -->
                     <div>
                         <div
-                            class="mb-6 inline-flex items-center gap-2 rounded-full border border-line bg-card px-4 py-2 text-sm font-medium text-[#a05237] shadow-sm dark:text-[#f2a17e]"
+                            class="mb-6 inline-flex items-center gap-2 rounded-full border border-line bg-card px-4 py-2 text-sm font-medium text-brand-strong shadow-sm"
                         >
                             <span class="h-2 w-2 rounded-full bg-brand"></span>
                             Find something worth remembering
@@ -45,7 +55,7 @@ import { register } from '@/routes'
                             class="max-w-2xl text-5xl font-bold leading-[1.05] tracking-tight text-foreground sm:text-6xl lg:text-7xl"
                         >
                             Great moments
-                            <span class="text-brand">start here.</span>
+                            <span class="text-brand-strong">start here.</span>
                         </h1>
 
                         <p
@@ -59,7 +69,7 @@ import { register } from '@/routes'
                         <div class="mt-9 flex flex-col gap-3 sm:flex-row">
                             <Link
                                 href="/events"
-                                class="inline-flex items-center justify-center gap-2 rounded-full bg-brand px-7 py-3.5 text-base font-semibold text-white shadow-lg shadow-brand/20 transition hover:-translate-y-0.5 hover:bg-brand-hover"
+                                class="inline-flex items-center justify-center gap-2 rounded-full bg-brand px-7 py-3.5 text-base font-semibold text-brand-foreground shadow-lg shadow-brand/20 transition hover:-translate-y-0.5 hover:bg-brand-hover"
                             >
                                 Explore events
 
@@ -87,136 +97,48 @@ import { register } from '@/routes'
                             </Link>
                         </div>
 
-                        <p class="mt-5 text-sm text-muted-foreground/80">
+                        <p class="mt-5 text-sm text-muted-foreground">
                             No account needed to browse events.
                         </p>
                     </div>
 
-                    <!-- Hero visual -->
-                    <div class="relative">
-                        <div
-                            class="relative mx-auto max-w-lg rotate-1 rounded-[2rem] bg-brand/15 p-4 shadow-2xl shadow-black/10"
-                        >
-                            <div
-                                class="overflow-hidden rounded-[1.5rem] bg-card"
-                            >
-                                <!-- Event visual (stays coral in both themes) -->
-                                <div
-                                    class="relative h-72 overflow-hidden bg-gradient-to-br from-[#e9784f] via-[#ec9b70] to-[#f4c9a9]"
-                                >
-                                    <div
-                                        class="absolute -right-10 -top-16 h-52 w-52 rounded-full bg-white/20"
-                                    ></div>
-
-                                    <div
-                                        class="absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-[#b94e35]/20"
-                                    ></div>
-
-                                    <div
-                                        class="relative flex h-full flex-col justify-between p-7 text-white"
-                                    >
-                                        <div class="flex justify-between">
-                                            <span
-                                                class="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold backdrop-blur"
-                                            >
-                                                THIS WEEK
-                                            </span>
-
-                                            <span
-                                                class="flex h-10 w-10 items-center justify-center rounded-full bg-white/20 backdrop-blur"
-                                            >
-                                                ♥
-                                            </span>
-                                        </div>
-
-                                        <div>
-                                            <p class="text-sm font-medium text-white/80">
-                                                Live &amp; Local
-                                            </p>
-
-                                            <h2 class="mt-1 text-3xl font-bold">
-                                                Sunset Sessions
-                                            </h2>
-
-                                            <p class="mt-2 text-sm text-white/85">
-                                                Music · Food · Community
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-
+                    <!-- The next event people can still book -->
+                    <div v-if="next" class="relative mx-auto w-full max-w-lg">
+                        <div class="rounded-[2rem] bg-brand/15 p-4 shadow-2xl shadow-black/10">
+                            <article class="relative overflow-hidden rounded-[1.5rem] bg-card">
+                                <img
+                                    v-if="next.image_url"
+                                    v-bind="eventCardImage(next.image_url)"
+                                    sizes="(min-width: 640px) 480px, calc(100vw - 80px)"
+                                    width="640"
+                                    height="384"
+                                    fetchpriority="high"
+                                    alt=""
+                                    class="h-64 w-full object-cover"
+                                />
+                                <div v-else class="h-40 bg-gradient-to-br from-[#e9784f] via-[#ec9b70] to-[#f4c9a9]" />
                                 <div class="p-6">
-                                    <div class="flex items-start justify-between">
-                                        <div>
-                                            <p class="text-sm font-semibold text-foreground">
-                                                Friday, 18 October
-                                            </p>
-
-                                            <p class="mt-1 text-sm text-muted-foreground">
-                                                The Garden Venue · 6:00 PM
-                                            </p>
-                                        </div>
-
-                                        <div class="text-right">
-                                            <p class="text-xs text-muted-foreground">
-                                                From
-                                            </p>
-
-                                            <p class="text-lg font-bold text-brand">
-                                                KSh 1,500
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <div class="mt-5 flex items-center justify-between">
-                                        <div class="flex -space-x-2">
-                                            <div
-                                                class="h-8 w-8 rounded-full border-2 border-card bg-[#d9b09c]"
-                                            ></div>
-                                            <div
-                                                class="h-8 w-8 rounded-full border-2 border-card bg-[#9d7663]"
-                                            ></div>
-                                            <div
-                                                class="h-8 w-8 rounded-full border-2 border-card bg-[#e4c7a9]"
-                                            ></div>
-                                            <div
-                                                class="flex h-8 w-8 items-center justify-center rounded-full border-2 border-card bg-muted text-xs font-semibold text-muted-foreground"
-                                            >
-                                                +42
-                                            </div>
-                                        </div>
-
-                                        <span class="text-sm font-medium text-muted-foreground">
-                                            People are going
-                                        </span>
-                                    </div>
+                                    <p class="text-sm font-semibold text-brand-strong">Coming up next</p>
+                                    <h2 class="mt-1 text-2xl font-bold text-foreground">
+                                        <Link :href="`/events/${next.id}`" class="after:absolute after:inset-0">{{ next.title }}</Link>
+                                    </h2>
+                                    <p class="mt-2 text-muted-foreground">{{ formatMinute(next.starts_at) }}</p>
+                                    <p class="text-muted-foreground">{{ [next.venue, next.location].filter(Boolean).join(' · ') }}</p>
                                 </div>
-                            </div>
-                        </div>
-
-                        <!-- Floating card -->
-                        <div
-                            class="absolute -bottom-5 -left-3 rounded-2xl border border-line bg-card p-4 shadow-xl sm:-left-8"
-                        >
-                            <div class="flex items-center gap-3">
-                                <div
-                                    class="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                                >
-                                    ✓
-                                </div>
-
-                                <div>
-                                    <p class="text-sm font-semibold text-foreground">
-                                        Booking confirmed
-                                    </p>
-
-                                    <p class="text-xs text-muted-foreground">
-                                        Your next memory awaits
-                                    </p>
-                                </div>
-                            </div>
+                            </article>
                         </div>
                     </div>
+                </div>
+            </section>
+
+            <!-- Real upcoming events -->
+            <section v-if="more.length" class="mx-auto max-w-7xl px-6 pb-16 lg:px-8" aria-labelledby="featured">
+                <div class="flex flex-wrap items-end justify-between gap-3">
+                    <h2 id="featured" class="text-3xl font-bold tracking-tight">Also coming up</h2>
+                    <Link href="/events" class="font-semibold text-brand-strong hover:underline">See all events</Link>
+                </div>
+                <div class="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                    <EventCard v-for="event in more" :key="event.id" :event="event" heading="h3" />
                 </div>
             </section>
 
@@ -224,7 +146,7 @@ import { register } from '@/routes'
             <section class="border-y border-line bg-card">
                 <div class="mx-auto max-w-7xl px-6 py-16 lg:px-8">
                     <div class="max-w-2xl">
-                        <p class="text-sm font-bold uppercase tracking-[0.18em] text-brand">
+                        <p class="text-sm font-bold uppercase tracking-[0.18em] text-brand-strong">
                             Simple by design
                         </p>
 
@@ -242,7 +164,7 @@ import { register } from '@/routes'
                         <!-- Discover -->
                         <div class="rounded-3xl bg-brand/10 p-7">
                             <div
-                                class="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand/20 text-brand"
+                                class="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand/20 text-brand-strong"
                             >
                                 <svg
                                     xmlns="http://www.w3.org/2000/svg"
@@ -266,7 +188,7 @@ import { register } from '@/routes'
 
                             <p class="mt-3 leading-7 text-muted-foreground">
                                 Browse upcoming events without creating an account.
-                                Find something interesting and explore the details first.
+                                Filter by date, place, price or category.
                             </p>
                         </div>
 
@@ -296,8 +218,8 @@ import { register } from '@/routes'
                             </h3>
 
                             <p class="mt-3 leading-7 text-muted-foreground">
-                                Create an account when you're ready to book and keep
-                                all your upcoming and past bookings in one place.
+                                Your tickets are held while you pay. Each one comes as
+                                a QR code that gets one person in, once.
                             </p>
                         </div>
 
@@ -328,7 +250,8 @@ import { register } from '@/routes'
 
                             <p class="mt-3 leading-7 text-muted-foreground">
                                 Have an event of your own? Register as an organizer,
-                                create your event, manage tickets, and track your sales.
+                                sell tickets, scan them at the door, and follow your
+                                sales and earnings.
                             </p>
                         </div>
                     </div>
@@ -358,7 +281,7 @@ import { register } from '@/routes'
 
                     <Link
                         :href="register()"
-                        class="shrink-0 rounded-full bg-brand px-7 py-3.5 font-semibold text-white transition hover:bg-brand-hover"
+                        class="shrink-0 rounded-full bg-brand px-7 py-3.5 font-semibold text-brand-foreground transition hover:bg-brand-hover"
                     >
                         Become an organizer
                     </Link>
@@ -378,7 +301,7 @@ import { register } from '@/routes'
                 <div class="flex gap-5">
                     <Link
                         href="/events"
-                        class="transition hover:text-brand"
+                        class="transition hover:text-brand-strong"
                     >
                         Events
                     </Link>
@@ -386,7 +309,7 @@ import { register } from '@/routes'
                     <Link
                         v-if="!$page.props.auth.user"
                         :href="login()"
-                        class="transition hover:text-brand"
+                        class="transition hover:text-brand-strong"
                     >
                         Log in
                     </Link>
@@ -394,7 +317,7 @@ import { register } from '@/routes'
                     <Link
                         v-if="!$page.props.auth.user"
                         :href="register()"
-                        class="transition hover:text-brand"
+                        class="transition hover:text-brand-strong"
                     >
                         Register
                     </Link>

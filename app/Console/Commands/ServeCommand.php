@@ -22,8 +22,8 @@ class ServeCommand extends BaseServeCommand
     {
         $command = parent::serverCommand();
 
-        // PHP's own options go between the binary and its "-S" argument.
-        array_splice($command, 1, 0, $this->opcacheOptions());
+        // Right before "-S": on Linux another PHP process comes first and starts this one.
+        array_splice($command, (int) array_search('-S', $command, true), 0, $this->opcacheOptions());
 
         return $command;
     }
