@@ -9,6 +9,7 @@ use App\Payments\PaymentManager;
 use App\Payments\PayoutManager;
 use Carbon\CarbonImmutable;
 use Illuminate\Config\Repository;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -43,6 +44,12 @@ class AppServiceProvider extends ServiceProvider
 
         if (DemoMode::active()) {
             Http::preventStrayRequests();
+        }
+
+        // Only for a server that can't be reached except through this proxy: it decides
+        // which visitor IP and scheme we believe.
+        if (filled(config('app.trusted_proxies'))) {
+            TrustProxies::at(config('app.trusted_proxies'));
         }
 
         $publicUrl = parse_url(config('app.url'));

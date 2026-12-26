@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\OrganizerRequestController;
 use App\Http\Controllers\Admin\PayoutController;
 use App\Http\Controllers\Admin\RefundController;
+use App\Http\Controllers\Admin\SystemController;
 use App\Http\Controllers\BookingCancellationController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\BookingPaymentController;
@@ -18,9 +19,13 @@ use App\Http\Controllers\Organizer\ReportController;
 use App\Http\Controllers\Organizer\WalletController;
 use App\Http\Controllers\OrganizerProfileController;
 use App\Http\Controllers\PayoutCallbackController;
+use App\Http\Controllers\ReadinessController;
 use App\Http\Controllers\RefundCallbackController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
+
+// For load balancers. No session, cookies or shared page data.
+Route::get('/ready', ReadinessController::class)->withoutMiddleware('web')->name('ready');
 
 Route::get('/', HomeController::class)
     ->name('home');
@@ -152,6 +157,9 @@ Route::middleware(['auth', 'verified', 'admin'])
     ->name('admin.')
     ->group(function () {
         Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
+
+        Route::get('system', [SystemController::class, 'index'])->name('system.index');
+        Route::post('system/errors/{error}/resolve', [SystemController::class, 'resolve'])->name('system.errors.resolve');
 
         Route::get('organizer-requests', [OrganizerRequestController::class, 'index'])->name('organizer-requests.index');
         Route::post('organizer-requests/{user}/approve', [OrganizerRequestController::class, 'approve'])->name('organizer-requests.approve');
