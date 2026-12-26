@@ -1,61 +1,104 @@
-# Two-minute demo
+# The demo
 
-A local walkthrough with synthetic data: finding an event, holding a ticket, the organizer's view and what happens when nobody pays. Nothing here needs payment credentials or sends a message to anyone.
+A complete Gather with invented people, events and money. One click signs you in as an attendee, an organizer or an admin.
 
-## Setup
+## Run it
 
-Install dependencies and build the frontend first (`composer install`, `npm install`, `npm run build`), and have an `.env` with an `APP_KEY`. Then use a separate SQLite file so your normal database is not touched. Run this in Bash (Git Bash on Windows), from the project root:
+With Docker, over HTTPS:
 
 ```bash
-export APP_ENV=local APP_URL=http://127.0.0.1:8001
-export DB_CONNECTION=sqlite DB_URL= DB_DATABASE="$PWD/database/demo.sqlite"
-export CACHE_STORE=file SESSION_DRIVER=file QUEUE_CONNECTION=sync MAIL_MAILER=log
-export DARAJA_CONSUMER_KEY=disabled DARAJA_CALLBACK_URL=http://127.0.0.1
-export PAYMENT_HOLD_MINUTES=1
+docker compose -f docker/demo/compose.yml up --build --wait
+INSECURE=1 scripts/demo-smoke.sh https://localhost:8443
+docker compose -f docker/demo/compose.yml down
+```
 
-touch "$DB_DATABASE"
-php artisan config:clear
-php artisan migrate
-php artisan db:seed --class=DemoSeeder
+The certificate is made on your computer, so the browser warns once. Use `DEMO_PORT=9443` for another port.
+
+Without Docker, in Bash, after `composer install`, `npm ci` and `npm run build`:
+
+```bash
+export APP_ENV=demo APP_DEBUG=false DEMO_MODE=true APP_URL=http://127.0.0.1:8001
+php artisan demo:prepare
 php artisan serve --port=8001 --no-reload
 ```
 
-Check that `migrate` starts from an empty database before going further. `--no-reload` matters: without it, `serve` drops these variables and falls back to `.env`. The non-HTTPS callback URL keeps the M-PESA option off the payment form.
+`--no-reload` matters: without it, `serve` drops these variables. If the command refuses to start, it names the setting in your `.env` that it found.
 
-If you use Docker Compose with a database you are happy to add demo rows to, run `docker compose exec app php artisan db:seed --class=DemoSeeder` instead and open <http://localhost:8000>. Holds then last five minutes unless you set `PAYMENT_HOLD_MINUTES`.
+## Three-minute walkthrough
+
+Start at `/demo`. The dark bar at the top changes roles at any time and stays on the same data.
+
+1. **Find and book (45 s).** Open *Explore events* and filter by *Technology*; the filter is in the address. Open *Nairobi Tech Summit*, choose two tickets and confirm. If you haven't picked a role yet, you are asked now and your tickets are remembered. The hold counts down.
+2. **Pay and get tickets (30 s).** Press *Pay*. Two tickets appear, each with its own code. Download the PDF: there is one page and one QR code per person.
+3. **The organizer's side (45 s).** Switch to *Organizer*. The dashboard shows weekly earnings and attendance. Under *My events*, open *Check-in* for *Nairobi Design Week*, which is always running. Point the camera at its ticket (see below) or type the code. Scan it again to see it refused.
+4. **Money (30 s).** Open *Wallet*. Earnings from past events are available; upcoming ones are pending. Withdraw KES 1,000. It is marked as paid when you reload.
+5. **Refund (30 s).** Switch to *Attendee*, open the booking from step 1 and cancel it. Its tickets stop working at once. Switch to *Admin*, open *Refunds* and approve it. Back as the attendee, the booking says it was refunded.
+6. **Start over.** The button in the bar brings everything back.
+
+**A ticket to scan in step 3:** as the attendee, open *My bookings*, then *Nairobi Design Week*, and download its ticket on another screen.
+
+## What keeps it safe
+
+- **Off by default.** `DEMO_MODE` must be exactly `true` and `APP_ENV` must be `demo`. Otherwise `/demo` is a 404.
+- **It refuses to start next to anything real.** `App\Demo\DemoGuard` stops the app if debug pages are on or if any payment, SMS, database, Redis, mail or AWS credential is set. The error names the setting, never its value.
+- **No way out.** All other database connections, Redis, queues and mailers are removed. Mail is created and thrown away. Outgoing HTTP requests from the app throw an error. Payments and payouts are always the simulated ones. The Docker image has no MySQL or Redis driver.
+- **One copy per visitor.** Each is a SQLite file named by 160 random bits in an encrypted, HttpOnly cookie. Visitors without a copy read the original, which is opened read-only.
+- **Only listed actions.** `UseDemoWorkspace` has the full list. Sign-in, registration, profiles and phone numbers are switched off, and new routes stay blocked until someone adds them. The accounts have random passwords that nobody knows.
+- **Limits.** A copy is deleted after an hour without use. At most 200 exist, and one address can start 20 per hour. `DEMO_IDLE_MINUTES`, `DEMO_MAX_VISITORS` and `DEMO_NEW_PER_HOUR` change that.
+- **Container.** It runs as a normal user, with a read-only disk, no Linux capabilities and memory and process limits. Everything it writes is in memory.
+
+What remains: photos load from Unsplash in the visitor's browser, and a visitor could type something personal into their own copy, where nobody else sees it before it is deleted. The page asks them not to.
+
+## Put it online
+
+Nothing here has been deployed. `docker/demo/Dockerfile` runs anywhere that runs one container and handles HTTPS in front of port 8080. It needs no secret and no volume.
+
+Settings behind a proxy:
+
+| Variable | Why |
+|---|---|
+| `APP_URL` | The public `https://` address |
+| `SESSION_SECURE_COOKIE=true` | Cookies only over HTTPS |
+| `TRUSTED_PROXIES=*` | So that links use HTTPS. Only when nothing but the proxy can reach the container |
+| `DEMO_CLIENT_IP_HEADER` | The header in which the proxy puts the visitor's address, for the hourly limit. Leave it out unless the proxy always sets it |
+
+Run **one** instance. A visitor's copy is a file on that machine, and restarting it starts everyone over.
+
+### Fly.io
+
+`fly.toml` is ready apart from the name. Fly charges for running machines, so check the price first; this one stops when nobody uses it.
+
+```bash
+fly apps create your-name
+# put your-name in fly.toml (app and APP_URL)
+fly deploy --ha=false
+fly scale count 1
+scripts/demo-smoke.sh https://your-name.fly.dev
+```
+
+**Go back** to an earlier version by deploying its image again:
+
+```bash
+fly releases --image
+fly deploy --ha=false --image registry.fly.io/your-name:deployment-…
+```
+
+There is nothing else to undo, because the demo has no lasting data. With plain Docker, build with a tag (`DEMO_TAG=2027-01-10`) and start the previous one with `up --no-build`.
+
+### From GitHub
+
+The *demo deploy* workflow does the same and is only ever started by hand. It checks the site afterwards and goes back to the previous image if that fails. It does nothing until you:
+
+1. create an environment called `demo`, ideally with a required reviewer, holding the secret `FLY_API_TOKEN` (`fly tokens create deploy`);
+2. set the repository variables `FLY_APP` and `DEMO_DEPLOY_ENABLED=true`.
+
+This workflow has been checked for syntax but never run.
+
+## Local accounts with passwords
+
+To try the normal sign-in instead, `php artisan db:seed --class=DemoSeeder` adds an attendee and an organizer to a local database. It refuses to run outside `local` and `testing`.
 
 | Account | Email | Password |
-|---------|-------|----------|
-| Verified attendee | `demo.attendee@example.com` | `password` |
-| Verified organizer | `demo.organizer@example.com` | `password` |
-
-`DemoSeeder` is not part of the default `db:seed`, and it stops with an error unless `APP_ENV` is `local` or `testing`. Running it again adds no duplicates and leaves accounts, bookings and ticket stock as they are. Its one update is to give demo events that have already started a new date. Renaming or deleting a demo event makes the next run create it again.
-
-## Walkthrough
-
-1. **Discover (20 seconds, signed out).** Open `/events`. Events are listed soonest first, and *Demo: Founders Dinner* is marked sold out. Search for `Westlands`: it matches the festival's location, and the search stays in the URL.
-2. **Hold a ticket (30 seconds).** Open *Demo: Music & Arts Festival*, choose its only VIP ticket and confirm. Sign in as the attendee when asked; your selection is kept, so confirm again. The booking is pending and shows a countdown. In another window, the festival now has no VIP tickets left.
-3. **See the organizer's side (30 seconds).** In a private window, sign in as the organizer and open `/dashboard`. It shows tickets sold per event and the pending booking. Under *My events* there is also a draft, *Demo: Laravel & Vue Meetup*, which the public list does not show.
-4. **Let the hold expire (40 seconds).** Leave the booking unpaid until the countdown ends, then run the command below in a second terminal. The booking becomes cancelled and the VIP ticket is on sale again. Running the command twice releases the ticket only once.
-
-   ```bash
-   DB_CONNECTION=sqlite DB_URL= DB_DATABASE="$PWD/database/demo.sqlite" php artisan bookings:expire-holds
-   ```
-
-   With Docker Compose the scheduler runs this every minute, so you only need to wait.
-
-The attendee can find both this booking and a confirmed one for the sold-out dinner at `/bookings`. The confirmed booking is seeded without a payment record, so it has no receipt and cannot be refunded.
-
-### Sandbox only: simulated payment
-
-This step is optional. While a hold is active, choose **Simulated payment** and start it. The booking is confirmed straight away and a sandbox receipt appears. No money moves. Payment options are offered only when `APP_ENV` is `local` or `testing`.
-
-`php artisan payments:reconcile` also exits without doing anything outside those environments. **You do not need it for this demo.** Where sandbox credentials are configured it can contact Daraja and Africa's Talking, and it delivers receipts to the Mailpit container. The Docker Compose scheduler runs it every 30 seconds. Do not choose **M-PESA sandbox** if it is offered, because it sends a request to Safaricom's sandbox.
-
-## Screenshots
-
-These were taken with earlier test data, so event names differ from the demo: [pending booking with countdown](screenshots/booking-form.png), [organizer dashboard](screenshots/organizer-dashboard.png), [sandbox receipt](screenshots/payment-receipt.png).
-
-## Clean up
-
-Stop the server, delete `database/demo.sqlite` and close the terminal to clear the variables.
+|---|---|---|
+| Attendee | `demo.attendee@example.com` | `password` |
+| Organizer | `demo.organizer@example.com` | `password` |

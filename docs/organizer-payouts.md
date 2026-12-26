@@ -1,6 +1,6 @@
 # Organizer earnings and payouts
 
-How ticket money is split, when an organizer can withdraw it, and what happens when something goes wrong. Everything here is sandbox only: withdrawals are refused unless `APP_ENV` is `local` or `testing`.
+How ticket money is split, when an organizer can withdraw it, and what happens when something goes wrong. Everything here is sandbox only: withdrawals are refused unless `APP_ENV` is `local` or `testing`, or the [isolated demo](demo.md) is running, which always uses the fake gateway.
 
 ## The split
 
@@ -80,6 +80,6 @@ The Daraja option also needs `DARAJA_CONSUMER_KEY`, `DARAJA_CONSUMER_SECRET`, th
 
 - There is no automatic Transaction Status query. Unclear payouts are settled by a late callback or an admin.
 - A result that arrives before the app has saved the ConversationID is ignored, and the payout goes to review.
-- Tests run on in-memory SQLite, so the row locks have not been exercised under real MySQL concurrency.
+- The row locks are [tested on MySQL](testing.md) with separate processes, but only on one server and without replicas.
 - Shortfalls are recovered from later earnings only.
 - Going live would need a real code delivery channel, live credentials and a review of the money held by the platform. None of that is included.
