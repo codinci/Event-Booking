@@ -21,7 +21,7 @@ class BookingPaymentController extends Controller
             ->whereNotNull('receipt_number')->firstOrFail();
 
         return view('bookings.receipt', [
-            'booking' => $booking,
+            'booking' => $booking->loadMissing('event', 'items.ticketType'),
             'attempt' => $attempt,
             'backUrl' => route('bookings.show', $booking),
         ]);

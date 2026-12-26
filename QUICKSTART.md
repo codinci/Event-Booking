@@ -98,10 +98,27 @@ composer ci:check
 
 ## 📧 Testing Email
 
-Mailpit captures all outgoing emails. Access the UI at:
-- http://localhost:8025
+Sandbox booking confirmations use a dedicated Mailpit inbox at <http://127.0.0.1:8025>. Other mail, including password resets, follows `MAIL_MAILER`. Mailpit captures receipts locally without forwarding to a real inbox.
 
-This is useful for testing password reset, booking confirmations, etc.
+After pulling the PDF receipt changes, run `composer install` for host PHP. For an existing Docker vendor volume, run `docker compose run --rm --no-deps app composer install` before starting the scheduler so it can load Dompdf.
+
+To verify receipt delivery from the project root in PowerShell with PHP and SQLite installed, run
+
+```powershell
+docker compose up -d --wait mailpit
+$env:TEST_MAILPIT = '1'
+try {
+    php artisan test --filter=test_daraja_callback_waits_for_verified_query_and_submits_sms_once
+} finally {
+    Remove-Item Env:TEST_MAILPIT
+}
+```
+
+The test uses in-memory SQLite and simulated Daraja and SMS responses. Expect one new confirmation with a PDF receipt for KES 1,000.00, even after the callback repeats. Normal tests use an in-memory mailer.
+
+For interactive bookings, run the Compose stack with its scheduler. If running Laravel directly on the host, start Mailpit as above and run `php artisan schedule:work` in a separate terminal with your local database configured. Run only one scheduler. After switching between Docker and host PHP, clear any cached configuration with `php artisan config:clear`.
+
+Every 30 seconds the local scheduler checks pending payments and delivers eligible receipts. The callback alone cannot confirm payment. If a receipt is missing, check Mailpit health, scheduler logs and the payment attempt's `email_status`. A value of `review` requires checking the inbox and Laravel logs before any manual resend. Reconciliation can also contact configured sandbox payment, SMS and refund services.
 
 ---
 

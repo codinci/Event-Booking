@@ -39,7 +39,7 @@ return [
 
         'payment_sandbox' => [
             'transport' => 'smtp',
-            'host' => 'mailpit',
+            'host' => env('SANDBOX_MAIL_IN_DOCKER', false) ? 'mailpit' : '127.0.0.1',
             'port' => 1025,
             'timeout' => 5,
         ],
