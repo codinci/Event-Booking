@@ -2,6 +2,8 @@
 
 A modern, full-featured event booking and ticketing system built with Laravel, Vue 3, TypeScript, and Tailwind CSS. Supports event creation, ticket management, secure bookings, and M-PESA payment integration for seamless event transactions.
 
+> **Reviewing this project?** Follow the [two-minute demo](docs/demo.md): find an event, hold a ticket, check the organizer's view and watch an unpaid hold expire. It uses synthetic data and an opt-in seeder.
+
 ## Features
 
 ### 🎫 Event Management
@@ -456,16 +458,15 @@ event-booking/
 - Platform benefits overview
 
 #### 2. Events Listing (`GET /events`)
-- Responsive grid of published events
+- Responsive grid of upcoming published events, 12 per page and soonest first
 - Each event card shows:
   - Event cover image/thumbnail
   - Event title
   - Date and time
-  - Location
-  - Number of available tickets
-  - Organizer name
-- Filter and search capabilities (optional future enhancement)
-- Pagination for large event lists
+  - Venue and location
+  - Lowest ticket price
+  - A "Sold out" label when no tickets are left
+- Search by title, venue or location, kept in the URL (`/events?search=westlands&page=2`)
 
 #### 3. Event Details (`GET /events/{id}`)
 - Full event information:
@@ -635,9 +636,12 @@ event-booking/
 |-----------|--------------|
 | ![Organizer dashboard](docs/screenshots/organizer-dashboard.png) | ![Create event](docs/screenshots/create-event.png) |
 
+> The events listing screenshot predates server-side search, soonest-first ordering and locations on cards.
+>
 > Screenshots are resized to 1280px wide and palette-compressed to keep the repository light. Admin screens (dashboard, organizer requests, refunds) are not captured yet; save new ones to `docs/screenshots/{page-name}.png` the same way.
 
 ### Test Data
+- **Demo accounts and events**: `php artisan db:seed --class=DemoSeeder` (local and testing only), described in [docs/demo.md](docs/demo.md)
 - **Phone number for M-PESA**: Use `+254708374149` (from VITE_DARAJA_TEST_PHONE)
 - **Test cards**: Not applicable (uses real M-PESA Daraja sandbox)
 - **Admin user creation**: Use factory with `->admin()` method

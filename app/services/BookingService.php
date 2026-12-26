@@ -35,6 +35,12 @@ class BookingService
             // Lock the user so two simultaneous requests can't both pass the check below.
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
+            // Keep cancellation or rescheduling from changing eligibility during the reservation.
+            $event = Event::query()->sharedLock()->findOrFail($event->id);
+            if (! $event->acceptsBookings()) {
+                throw ValidationException::withMessages(['items' => 'Bookings are closed for this event.']);
+            }
+
             $existing = $user->bookings()
                 ->where('event_id', $event->id)
                 ->active()

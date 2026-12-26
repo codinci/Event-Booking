@@ -10,6 +10,7 @@ use App\Http\Requests\UpdateEventRequest;
 use App\Models\Event;
 use App\Models\TicketType;
 use App\Payments\BookingCancellations;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,18 +19,40 @@ use Inertia\Response;
 
 class EventController extends Controller
 {
-    public function index(): Response
+    /** Public catalog: published events that have not started yet, soonest first. */
+    public function index(Request $request): Response|RedirectResponse
     {
+        $search = $request->query('search');
+        $search = is_string($search) ? mb_substr(trim($search), 0, 100) : '';
+
         $events = Event::query()
             ->where('status', EventStatus::Published)
+            ->where('starts_at', '>', now())
+            ->when($search !== '', function (Builder $query) use ($search) {
+                // Match % and _ literally. "!" works as the escape character on both MySQL and SQLite.
+                $term = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
+
+                $query->where(fn (Builder $query) => $query
+                    ->whereRaw("title like ? escape '!'", [$term])
+                    ->orWhereRaw("venue like ? escape '!'", [$term])
+                    ->orWhereRaw("location like ? escape '!'", [$term]));
+            })
             ->with([
                 'ticketTypes:id,event_id,name,price,quantity,available_quantity',
             ])
-            ->latest('starts_at')
-            ->get();
+            ->orderBy('starts_at')
+            ->orderBy('id')
+            ->paginate(12)
+            ->appends($search !== '' ? ['search' => $search] : []);
+
+        // An old link can point past the end once events start or are cancelled.
+        if ($events->currentPage() > $events->lastPage()) {
+            return redirect()->to($events->url($events->lastPage()));
+        }
 
         return Inertia::render('Events/Index', [
-            'events' => $events->map(fn (Event $event) => [
+            'filters' => ['search' => $search],
+            'events' => $events->through(fn (Event $event) => [
                 'id' => $event->id,
                 'title' => $event->title,
                 'description' => $event->description,
@@ -44,7 +67,7 @@ class EventController extends Controller
                     'price' => $ticketType->price,
                     'available_quantity' => $ticketType->available_quantity,
                 ])->values(),
-            ])->values(),
+            ]),
         ]);
     }
 
@@ -132,6 +155,7 @@ class EventController extends Controller
                     'available_quantity' => $ticketType->available_quantity,
                 ])->values(),
             ],
+            'acceptsBookings' => $event->acceptsBookings(),
             'existingBooking' => $existingBooking ? [
                 'id' => $existingBooking->id,
                 'reference' => $existingBooking->reference,

@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Event as EventBus;
 use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class SandboxPaymentTest extends TestCase
@@ -60,6 +61,18 @@ class SandboxPaymentTest extends TestCase
         $this->artisan('payments:reconcile')->assertSuccessful();
         $this->assertDatabaseHas('payment_attempts', ['sms_status' => 'simulated']);
         Http::assertNothingSent();
+    }
+
+    public function test_dashboard_counts_only_the_organizers_share_of_successful_payments(): void
+    {
+        [$booking] = $this->reserve();
+        $this->actingAs($booking->user)->post(route('bookings.pay', $booking), ['gateway' => 'fake'])
+            ->assertRedirect(route('bookings.show', $booking));
+
+        $this->actingAs($booking->event->organizer)->get(route('dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('totalRevenue', 800));
+        $this->actingAs(User::factory()->organizer()->create())->get(route('dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('totalRevenue', 0));
     }
 
     public function test_expiry_releases_tickets_once_and_late_success_goes_to_refund(): void

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\BookingStatus;
+use App\Enums\EventStatus;
 use App\Models\Event;
 use App\Models\TicketType;
 use App\Models\User;
@@ -15,6 +16,19 @@ use Tests\TestCase;
 class BookingServiceTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_reservation_rechecks_a_stale_event_after_cancellation(): void
+    {
+        $event = Event::factory()->create();
+        $ticket = TicketType::factory()->for($event)->create(['available_quantity' => 1]);
+        Event::whereKey($event->id)->update(['status' => EventStatus::Cancelled]);
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('Bookings are closed for this event.');
+        app(BookingService::class)->create(User::factory()->create(), $event, [
+            ['ticket_type_id' => $ticket->id, 'quantity' => 1],
+        ]);
+    }
 
     public function test_user_can_create_a_booking(): void
     {

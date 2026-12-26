@@ -30,7 +30,7 @@ class DashboardController extends Controller
 
         $totalRevenue = PaymentAttempt::query()
             ->whereHas('booking', fn ($q) => $q->whereHas('event', fn ($e) => $e->where('organizer_id', $user->id)))
-            ->where('status', 'completed')
+            ->where('status', 'succeeded')
             ->sum('organizer_share');
 
         $pendingRefunds = Refund::query()
