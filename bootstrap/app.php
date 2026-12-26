@@ -5,6 +5,8 @@ use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\OrganizerMiddleware;
+use App\Http\Middleware\UseDemoWorkspace;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,10 +23,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         $middleware->web(append: [
+            UseDemoWorkspace::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
+
+        // Before anything looks up the user, a rate limit or a model.
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, UseDemoWorkspace::class);
 
         $middleware->alias([
             'organizer' => OrganizerMiddleware::class,

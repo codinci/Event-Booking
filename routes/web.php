@@ -8,17 +8,28 @@ use App\Http\Controllers\Admin\RefundController;
 use App\Http\Controllers\BookingCancellationController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\BookingPaymentController;
+use App\Http\Controllers\BookingTicketController;
+use App\Http\Controllers\DemoController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Organizer\CheckInController;
 use App\Http\Controllers\Organizer\DashboardController as OrganizerDashboardController;
 use App\Http\Controllers\Organizer\EventController;
 use App\Http\Controllers\Organizer\ReportController;
 use App\Http\Controllers\Organizer\WalletController;
+use App\Http\Controllers\OrganizerProfileController;
 use App\Http\Controllers\PayoutCallbackController;
 use App\Http\Controllers\RefundCallbackController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'Welcome')
+Route::get('/', HomeController::class)
     ->name('home');
+
+// One-click sign-in with invented data. A 404 unless DEMO_MODE is on.
+Route::get('/demo', [DemoController::class, 'show'])->name('demo.show');
+Route::post('/demo/reset', [DemoController::class, 'reset'])->name('demo.reset');
+Route::post('/demo/{role}', [DemoController::class, 'enter'])
+    ->whereIn('role', ['attendee', 'organizer', 'admin'])->name('demo.enter');
 
 /*
 |--------------------------------------------------------------------------
@@ -31,6 +42,9 @@ Route::get('/events', [EventController::class, 'index'])
 
 Route::get('/events/{event}', [EventController::class, 'show'])
     ->name('events.show');
+
+Route::get('/organizers/{organizer}', [OrganizerProfileController::class, 'show'])
+    ->whereNumber('organizer')->name('organizers.show');
 
 Route::get('/events/{event}/book', [BookingController::class, 'create'])
     ->name('bookings.create');
@@ -81,6 +95,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('bookings.pay');
     Route::get('/bookings/{booking}/receipt', [BookingPaymentController::class, 'receipt'])
         ->name('bookings.receipt');
+    Route::get('/bookings/{booking}/tickets.pdf', [BookingTicketController::class, 'download'])
+        ->middleware('throttle:30,1')->name('bookings.tickets');
     Route::post('/bookings/{booking}/cancel', [BookingCancellationController::class, 'store'])
         ->name('bookings.cancel');
 });
@@ -104,6 +120,11 @@ Route::middleware(['auth', 'verified', 'organizer'])
 
         Route::post('events/{event}/publish', [EventController::class, 'publish'])->name('events.publish');
         Route::post('events/{event}/cancel', [EventController::class, 'cancel'])->name('events.cancel');
+
+        // The ticket travels in the request body, so it never reaches an access log or browser history.
+        Route::get('events/{event}/check-in', [CheckInController::class, 'show'])->name('events.check-in');
+        Route::post('events/{event}/check-in', [CheckInController::class, 'store'])
+            ->middleware('throttle:120,1')->name('events.check-in.store');
 
         Route::resource('events', EventController::class)
             ->except(['index', 'show']);

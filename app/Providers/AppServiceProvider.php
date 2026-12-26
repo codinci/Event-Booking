@@ -2,11 +2,16 @@
 
 namespace App\Providers;
 
+use App\Demo\DemoGuard;
+use App\Demo\DemoMode;
+use App\Demo\DemoWorkspace;
 use App\Payments\PaymentManager;
 use App\Payments\PayoutManager;
 use Carbon\CarbonImmutable;
+use Illuminate\Config\Repository;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -18,6 +23,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // First, so that nothing can connect to anything before it is checked.
+        if (DemoMode::active()) {
+            DemoGuard::secure($this->app->make(Repository::class), (string) $this->app->environment());
+        }
+
+        $this->app->scoped(DemoWorkspace::class);
         $this->app->singleton(PaymentManager::class);
         // Not shared: the gateway settings are read each time a payout is sent.
         $this->app->bind(PayoutManager::class);
@@ -29,6 +40,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+
+        if (DemoMode::active()) {
+            Http::preventStrayRequests();
+        }
 
         $publicUrl = parse_url(config('app.url'));
 

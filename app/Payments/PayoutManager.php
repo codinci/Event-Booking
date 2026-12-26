@@ -2,6 +2,7 @@
 
 namespace App\Payments;
 
+use App\Demo\DemoMode;
 use Illuminate\Support\Manager;
 
 class PayoutManager extends Manager
@@ -9,7 +10,7 @@ class PayoutManager extends Manager
     /** Payouts are a sandbox feature. Nothing is reserved or sent anywhere else. */
     public function enabled(): bool
     {
-        return app()->environment('local', 'testing');
+        return DemoMode::allowsSimulatedMoney();
     }
 
     /** Fake unless the sandbox was explicitly asked for. */

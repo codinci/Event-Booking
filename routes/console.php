@@ -1,5 +1,7 @@
 <?php
 
+use App\Demo\DemoMode;
+use App\Demo\DemoWorkspace;
 use App\Enums\BookingStatus;
 use App\Enums\RefundStatus;
 use App\Enums\UserRole;
@@ -13,6 +15,8 @@ use App\Payments\RefundPayouts;
 use App\Payments\SendBookingPaymentEmail;
 use App\Payments\SendBookingSms;
 use App\Payments\WithdrawalPayouts;
+use App\Tickets\TicketIssuer;
+use Database\Seeders\DemoWorkspaceSeeder;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -22,7 +26,7 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Artisan::command('payments:reconcile', function (BookingPayments $payments, SendBookingSms $sms, SendBookingPaymentEmail $email, RefundPayouts $refunds) {
-    if (! app()->environment('local', 'testing')) {
+    if (! DemoMode::allowsSimulatedMoney()) {
         return;
     }
 
@@ -58,6 +62,10 @@ Artisan::command('bookings:expire-holds', function (BookingPayments $payments) {
         ->eachById(fn (Booking $booking) => $payments->expire($booking->id));
 })->purpose('Release tickets held by unpaid bookings whose payment window has passed');
 
+Artisan::command('tickets:issue', function (TicketIssuer $issuer) {
+    $this->info("Issued {$issuer->issueMissing()} tickets.");
+})->purpose('Issue tickets for paid bookings that have none, including sales from before tickets existed');
+
 Artisan::command('users:make-admin {email}', function (string $email) {
     $user = User::where('email', $email)->first();
 
@@ -71,9 +79,26 @@ Artisan::command('users:make-admin {email}', function (string $email) {
     $this->info("{$user->name} is now an admin.");
 })->purpose('Give an existing user the admin role so they can approve refunds');
 
+Artisan::command('demo:prepare', function (DemoWorkspace $workspace) {
+    if (! DemoMode::active()) {
+        $this->error('DEMO_MODE is off.');
+
+        return 1;
+    }
+
+    $workspace->buildTemplate(function () {
+        $this->callSilently('migrate', ['--force' => true]);
+        app(DemoWorkspaceSeeder::class)->run();
+    });
+    $this->info('The demo is ready.');
+})->purpose('Build the invented data that every demo visitor gets a copy of');
+
 Schedule::command('payments:reconcile')->everyThirtySeconds()->withoutOverlapping(5);
 
 Schedule::command('payouts:process')->everyThirtySeconds()->withoutOverlapping(5);
+
+// Tickets are issued as soon as a payment succeeds. This catches any that failed then.
+Schedule::command('tickets:issue')->everyFiveMinutes()->withoutOverlapping();
 
 // Runs in every environment: unpaid holds must release tickets in production too.
 Schedule::command('bookings:expire-holds')->everyMinute()->withoutOverlapping();
